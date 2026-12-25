@@ -1,5 +1,6 @@
 pub mod console;
 pub mod game;
+pub mod games;
 pub mod grid;
 pub mod input;
 pub mod ipc;
