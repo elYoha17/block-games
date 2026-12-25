@@ -1,5 +1,5 @@
 import type { Difficulty, Snapshot } from "../types";
-import { formatRecord } from "./record-format";
+import { formatRecord, formatScore } from "./record-format";
 
 const difficultyLabels: Record<Difficulty, string> = { easy: "Facile", normal: "Normal", hard: "Difficile" };
 
@@ -13,14 +13,23 @@ export function renderHud(snapshot: Snapshot): void {
   const session = snapshot.session;
   const game = snapshot.catalog.find((entry) => entry.gameId === (session?.gameId ?? snapshot.selectedGame));
   element("game-name").textContent = game?.label ?? "—";
-  element("score").textContent = session ? String(session.score).padStart(6, "0") : "—";
+  element("score").textContent = formatScore(session?.score);
+  const isMenu = snapshot.screen === "menu";
+  element("record-row").hidden = isMenu;
+  element("menu-records-row").hidden = !isMenu;
+  if (isMenu) {
+    for (const difficulty of ["easy", "normal", "hard"] as const) {
+      const record = game?.difficulties.find(entry => entry.difficulty === difficulty)?.bestScore;
+      element(`menu-record-${difficulty}`).textContent = record ? formatRecord(record) : "-";
+    }
+  }
   const record = session?.bestScore ?? (snapshot.selectedDifficulty
     ? game?.difficulties.find((entry) => entry.difficulty === snapshot.selectedDifficulty)?.bestScore
     : game?.bestScore);
-  const recordDifficulty = snapshot.screen === "menu" && record?.kind === "known" && game?.bestDifficulty
+  const recordDifficulty = snapshot.screen === "menu" && record?.kind === "known" && record.score !== 0 && game?.bestDifficulty
     ? game.difficulties.find(entry => entry.difficulty === game.bestDifficulty)?.label : null;
   element("record").textContent = record && record.kind !== "unavailable"
-    ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : "Records indisponibles";
+    ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : record ? "Records indisponibles" : "-";
   const difficulty = session?.difficulty ?? snapshot.selectedDifficulty;
   element("difficulty-row").hidden = !difficulty;
   element("difficulty").textContent = difficulty ? difficultyLabels[difficulty] : "";

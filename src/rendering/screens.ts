@@ -1,4 +1,5 @@
 import type { Snapshot } from "../types";
+import { formatScore } from "./record-format";
 
 export function screenLines(snapshot: Snapshot): { title: string; lines: string[]; selected: number } {
   if (snapshot.dialog) {
@@ -15,7 +16,7 @@ export function screenLines(snapshot: Snapshot): { title: string; lines: string[
   const session = snapshot.session;
   if (session?.phase === "finished") {
     const title = session.outcome === "won" ? "Victoire" : "Défaite";
-    const lines = [`Score final · ${String(session.score).padStart(6, "0")}`];
+    const lines = [`Score final · ${formatScore(session.score)}`];
     if (session.scoreStorageStatus === "failed") lines.push("Enregistrement du record impossible");
     return { title, lines, selected: -1 };
   }

@@ -87,10 +87,33 @@ test("records follow the selected game, difficulty and active session", () => {
     ];
     const base = { screen: "menu", selectedGame: "snake", selectedDifficulty: null, catalog, session: null };
     renderHud(base);
+    assert.equal(elements.get("score").textContent, "-");
     assert.equal(elements.get("record").textContent, "000100 · DIFFICILE");
+    assert.equal(elements.get("record-row").hidden, true);
+    assert.equal(elements.get("menu-records-row").hidden, false);
+    assert.equal(elements.get("menu-record-easy").textContent, "-");
+    assert.equal(elements.get("menu-record-normal").textContent, "-");
+    assert.equal(elements.get("menu-record-hard").textContent, "000100");
+    renderHud({ ...base, selectedGame: "tank", catalog: [catalog[0], {
+      gameId: "tank", label: "TANK", bestScore: { kind: "known", score: 42 }, bestDifficulty: "normal",
+      difficulties: [
+        { difficulty: "easy", bestScore: { kind: "known", score: 12 } },
+        { difficulty: "normal", bestScore: { kind: "known", score: 42 } },
+        { difficulty: "hard", bestScore: { kind: "missing" } },
+      ],
+    }] });
+    assert.equal(elements.get("menu-record-easy").textContent, "000012");
+    assert.equal(elements.get("menu-record-normal").textContent, "000042");
+    assert.equal(elements.get("menu-record-hard").textContent, "-");
+    renderHud({ ...base, catalog: [{ ...catalog[0], bestScore: { kind: "known", score: 0 }, bestDifficulty: "easy" }] });
+    assert.equal(elements.get("record").textContent, "-");
+    renderHud({ ...base, screen: "game", session: { gameId: "snake", difficulty: "easy", score: 0, phase: "waiting" } });
+    assert.equal(elements.get("score").textContent, "-");
+    assert.equal(elements.get("record-row").hidden, false);
+    assert.equal(elements.get("menu-records-row").hidden, true);
     renderHud({ ...base, selectedGame: "tank" });
     assert.equal(elements.get("record").textContent, "Records indisponibles");
-    for (const [difficulty, expected] of [["easy", "000000"], ["normal", "—"], ["hard", "000100"]]) {
+    for (const [difficulty, expected] of [["easy", "-"], ["normal", "-"], ["hard", "000100"]]) {
       renderHud({ ...base, screen: "difficulty_select", selectedDifficulty: difficulty });
       assert.equal(elements.get("record").textContent, expected);
       renderHud({ ...base, screen: "game", selectedGame: "tank", session: {

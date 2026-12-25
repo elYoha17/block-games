@@ -48,4 +48,5 @@ test("game screens display pause and the complete final score and outcome", () =
   for (const scoreStorageStatus of ["idle", "pending"]) {
     assert.deepEqual(screenLines({ ...game, session: { ...finished, scoreStorageStatus } }).lines, ["Score final · 1234567"]);
   }
+  assert.deepEqual(screenLines({ ...game, session: { ...finished, score: 0, scoreStorageStatus: "saved" } }).lines, ["Score final · -"]);
 });
