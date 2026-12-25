@@ -25,6 +25,28 @@ pub enum MovementResult {
 }
 
 impl Snake {
+    #[cfg(test)]
+    pub(crate) fn almost_won_for_test(difficulty: Difficulty) -> Self {
+        use rand::{SeedableRng, rngs::StdRng};
+
+        let mut snake = Self::with_difficulty_and_rng(difficulty, &mut StdRng::seed_from_u64(1));
+        snake.body.clear();
+        for y in 0..GRID_HEIGHT as i16 {
+            for column in 0..GRID_WIDTH as i16 {
+                let x = if y % 2 == 0 {
+                    column
+                } else {
+                    GRID_WIDTH as i16 - 1 - column
+                };
+                snake.body.push_front(Position { x, y });
+            }
+        }
+        snake.food = snake.body.pop_front();
+        snake.direction = Direction::Left;
+        snake.score.add((snake.body.len() - 3) as u32);
+        snake
+    }
+
     pub fn new() -> Self {
         Self::with_rng(&mut rand::rng())
     }

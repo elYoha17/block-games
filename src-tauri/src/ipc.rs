@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use serde::{Deserialize, Serialize};
 
@@ -10,6 +11,7 @@ use crate::games::snake::Snake;
 use crate::grid::{GRID_HEIGHT, GRID_WIDTH};
 use crate::input::Key;
 use crate::runtime::Runtime;
+use crate::storage::scores::ScoreStore;
 
 #[derive(Debug, Deserialize)]
 #[serde(
@@ -409,19 +411,23 @@ impl IpcState {
     }
 
     pub fn dispatch(&mut self, request: Request) -> (Snapshot, ConsoleEffect) {
+        self.dispatch_at(request, Instant::now())
+    }
+
+    fn dispatch_at(&mut self, request: Request, now: Instant) -> (Snapshot, ConsoleEffect) {
         let game_tick = ConsoleState::advance_game_tick;
         let effect = match request {
             Request::KeyDown { key, view_id }
                 if view_id == self.snapshot.view_id && !self.held_keys.contains_key(&key) =>
             {
-                let effect = self.runtime.handle_key(key, game_tick);
+                let effect = self.runtime.handle_key_at(key, now, game_tick);
                 self.held_keys.insert(key, view_id);
                 effect
             }
             Request::KeyUp { key, view_id } if self.held_keys.get(&key) == Some(&view_id) => {
                 let was_current = self.is_key_held(key);
                 let effect = if was_current {
-                    self.runtime.advance(game_tick)
+                    self.runtime.advance_at(now, game_tick)
                 } else {
                     ConsoleEffect::None
                 };
@@ -439,7 +445,7 @@ impl IpcState {
                     .as_ref()
                     .is_some_and(|s| s.session_id == session_id) =>
             {
-                self.runtime.advance(game_tick)
+                self.runtime.advance_at(now, game_tick)
             }
             Request::WindowState {
                 focused,
@@ -449,11 +455,14 @@ impl IpcState {
                 if !focused || !visible || !layout_usable {
                     self.held_keys.clear();
                 }
-                self.runtime.set_window_state(WindowState {
-                    focused,
-                    visible,
-                    layout_usable,
-                })
+                self.runtime.set_window_state_at(
+                    WindowState {
+                        focused,
+                        visible,
+                        layout_usable,
+                    },
+                    now,
+                )
             }
             Request::SuspendInput {} => {
                 self.held_keys.clear();
@@ -462,12 +471,46 @@ impl IpcState {
             }
             _ => ConsoleEffect::None,
         };
-        // Storage is introduced in phase 3. Never report a successful write without it.
-        if let ConsoleEffect::SaveScore { session_id, .. } = effect {
-            self.runtime.record_result(session_id, false);
-        }
         self.refresh();
         (self.snapshot(), effect)
+    }
+
+    pub(crate) fn resolve_score(&mut self, effect: ConsoleEffect, scores: Option<&ScoreStore>) {
+        let ConsoleEffect::SaveScore {
+            session_id,
+            game,
+            difficulty,
+            score,
+        } = effect
+        else {
+            return;
+        };
+        let matches_pending = self.runtime.console().session().is_some_and(|session| {
+            session.id() == session_id
+                && matches!(session.phase(), Phase::Finished(_))
+                && session.record_status() == Some(RecordStatus::Pending)
+                && session.game() == game
+                && session.difficulty() == difficulty
+                && session.score().value() == score
+        });
+        if !matches_pending {
+            return;
+        }
+        let saved = match scores {
+            Some(store) => match store.save_if_higher(game, difficulty, score) {
+                Ok(_) => true,
+                Err(error) => {
+                    eprintln!("Failed to save score for session {session_id}: {error}");
+                    false
+                }
+            },
+            None => {
+                eprintln!("Cannot save score for session {session_id}: storage unavailable");
+                false
+            }
+        };
+        self.runtime.record_result(session_id, saved);
+        self.refresh();
     }
 
     fn refresh(&mut self) {
@@ -485,6 +528,9 @@ impl IpcState {
         }
     }
 }
+
+#[cfg(test)]
+mod score_tests;
 
 #[cfg(test)]
 mod tests {

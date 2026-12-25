@@ -53,6 +53,12 @@ impl Session {
     pub fn snake(&self) -> Option<&Snake> {
         self.snake.as_ref()
     }
+
+    #[cfg(test)]
+    pub(super) fn set_test_snake(&mut self, snake: Snake) {
+        assert_eq!(self.game, GameId::Snake);
+        self.snake = Some(snake);
+    }
     pub fn active_ticks(&self) -> u64 {
         self.active_ticks
     }

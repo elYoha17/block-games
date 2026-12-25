@@ -76,6 +76,11 @@ impl ConsoleState {
     pub fn session(&self) -> Option<&Session> {
         self.session.as_ref()
     }
+
+    #[cfg(test)]
+    pub(crate) fn set_test_snake(&mut self, snake: crate::games::snake::Snake) {
+        self.session.as_mut().unwrap().set_test_snake(snake);
+    }
     pub fn dialog(&self) -> Option<&Dialog> {
         self.dialog.as_ref()
     }

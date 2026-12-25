@@ -31,7 +31,11 @@ impl Runtime {
         self.set_window_state_at(window, Instant::now())
     }
 
-    fn set_window_state_at(&mut self, window: WindowState, now: Instant) -> ConsoleEffect {
+    pub(crate) fn set_window_state_at(
+        &mut self,
+        window: WindowState,
+        now: Instant,
+    ) -> ConsoleEffect {
         let effect = if !window.usable() && self.console.can_advance() {
             self.advance_at(now, ConsoleState::advance_game_tick)
         } else {
@@ -58,7 +62,7 @@ impl Runtime {
         self.advance_at(Instant::now(), tick)
     }
 
-    fn advance_at(
+    pub(crate) fn advance_at(
         &mut self,
         now: Instant,
         mut tick: impl FnMut(&mut ConsoleState) -> ConsoleEffect,
@@ -84,7 +88,7 @@ impl Runtime {
         self.handle_key_at(key, Instant::now(), tick)
     }
 
-    fn handle_key_at(
+    pub(crate) fn handle_key_at(
         &mut self,
         key: Key,
         now: Instant,
@@ -115,6 +119,11 @@ impl Runtime {
         } else {
             self.clock.suspend();
         }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn console_mut(&mut self) -> &mut ConsoleState {
+        &mut self.console
     }
 }
 

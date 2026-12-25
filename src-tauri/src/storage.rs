@@ -116,4 +116,11 @@ fn normalize_line_endings(sql: &str) -> String {
 }
 
 #[cfg(test)]
+pub(crate) fn test_store() -> scores::ScoreStore {
+    let mut connection = Connection::open_in_memory().unwrap();
+    migrate(&mut connection, INITIAL_MIGRATION).unwrap();
+    scores::ScoreStore::new(connection)
+}
+
+#[cfg(test)]
 mod tests;

@@ -28,7 +28,12 @@ fn dispatch(
 ) -> Result<ipc::Snapshot, ipc::ApiError> {
     let (snapshot, effect) = {
         let mut state = state.lock().map_err(|_| ipc::ApiError::internal())?;
-        state.dispatch(request)
+        let (_, effect) = state.dispatch(request);
+        if matches!(effect, console::ConsoleEffect::SaveScore { .. }) {
+            let scores = app.try_state::<storage::scores::ScoreStore>();
+            state.resolve_score(effect, scores.as_deref());
+        }
+        (state.snapshot(), effect)
     };
     if effect == console::ConsoleEffect::CloseApplication {
         app.exit(0);
