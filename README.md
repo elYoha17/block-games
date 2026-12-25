@@ -1,21 +1,23 @@
 # Block Games
 
-Console de jeux desktop locale, développée avec Rust, Tauri, TypeScript et HTML Canvas.
+A local desktop game console built with Rust, Tauri, TypeScript, and HTML Canvas.
 
-## Prérequis
+## Prerequisites
 
-- Rust et Cargo avec les outils de compilation requis par Tauri pour votre système
-- Node.js 20.19 ou une version 22.12 et ultérieure compatible avec Vite
+- Rust and Cargo
+- On Windows, the Rust MSVC toolchain, Visual Studio C++ build tools, and the Windows SDK
+- Microsoft Edge WebView2 Runtime on Windows
+- Node.js 20.19 or 22.12 and later versions compatible with Vite
 - npm
 
-## Développement
+## Development
 
 ```sh
 npm ci
 npm run tauri dev
 ```
 
-## Compilation et vérifications
+## Build and checks
 
 ```sh
 npm run build
@@ -25,10 +27,17 @@ cargo test --manifest-path src-tauri/Cargo.toml
 npm run tauri build
 ```
 
+The Tauri production build writes files to `src-tauri/target/release/`.
+Installers are placed in its `bundle/` directory. The first build may download
+installer creation tools.
+
 ## Documentation
 
-Le cahier des charges est disponible dans [docs/block-games-specifications.md](docs/block-games-specifications.md). Les phases sont réalisées et validées successivement.
+The [specifications](docs/block-games-specifications.md) define the project
+requirements. The [roadmap](docs/block-games-roadmap.md) tracks progress and
+validation for each step.
 
-La phase 0 configure l'application desktop. Les jeux et la navigation seront ajoutés dans les phases suivantes.
+Phase 0 sets up the desktop application. Games and navigation will be added in
+later phases.
 
-Auteur du jeu : elYoha17.
+Game author: elYoha17.
