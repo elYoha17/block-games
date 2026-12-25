@@ -13,19 +13,19 @@ test("C04: menu displays the selected game and handles an empty catalog", () => 
 
 test("C05: difficulty and return display the selection supplied by Rust", () => {
   const state = { screen: "difficulty_select", catalog, selectedGame: "tank", selectedDifficulty: "normal" };
-  assert.deepEqual(screenLines(state), { title: "DIFFICULTÉ", lines: ["FACILE · —", "NORMAL · —", "DIFFICILE · —"], selected: 1 });
+  assert.deepEqual(screenLines(state), { title: "DIFFICULTÉ", lines: ["Facile", "Normal", "Difficile"], selected: 1 });
   assert.equal(screenLines({ ...state, selectedDifficulty: "hard" }).selected, 2);
   assert.equal(screenLines({ ...state, screen: "menu" }).selected, 1);
 });
 
-test("C06: each difficulty displays its own record, including zero and unavailable", () => {
+test("C06: difficulty options omit records regardless of their availability", () => {
   const difficulties = levels.map((level, index) => ({
     ...level, bestScore: [{ kind: "known", score: 0 }, { kind: "missing" }, { kind: "unavailable" }][index],
   }));
   const state = { screen: "difficulty_select", selectedGame: "snake", selectedDifficulty: "normal",
     catalog: [{ gameId: "snake", difficulties }] };
   assert.deepEqual(screenLines(state), {
-    title: "DIFFICULTÉ", lines: ["FACILE · 000000", "NORMAL · —", "DIFFICILE · Indisponible"], selected: 1,
+    title: "DIFFICULTÉ", lines: ["Facile", "Normal", "Difficile"], selected: 1,
   });
 });
 
