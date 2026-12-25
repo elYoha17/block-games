@@ -2,13 +2,16 @@ use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{DATABASE_NAME, INITIAL_MIGRATION, StorageError, initialize, migrate, schema_objects};
+use super::{
+    DATABASE_NAME, INITIAL_MIGRATION, StorageError, migrate, open_connection as initialize,
+    schema_objects,
+};
 use rusqlite::Connection;
 
-struct TestDirectory(PathBuf);
+pub(super) struct TestDirectory(pub(super) PathBuf);
 
 impl TestDirectory {
-    fn new() -> Self {
+    pub(super) fn new() -> Self {
         static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         loop {
             let path = std::env::temp_dir().join(format!(

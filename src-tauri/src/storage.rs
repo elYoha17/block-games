@@ -6,6 +6,8 @@ use std::time::Duration;
 
 use rusqlite::{Connection, TransactionBehavior};
 
+pub mod scores;
+
 const DATABASE_NAME: &str = "block-games.sqlite3";
 const SCHEMA_VERSION: i64 = 1;
 const INITIAL_MIGRATION: &str = include_str!("../migrations/0001_initial.sql");
@@ -13,9 +15,11 @@ const INITIAL_MIGRATION: &str = include_str!("../migrations/0001_initial.sql");
 #[derive(Debug)]
 pub enum StorageError {
     Io(std::io::Error),
-    Sqlite(rusqlite::Error),
+    Sqlite(Box<dyn Error + Send + Sync>),
     UnsupportedVersion(i64),
     IncompatibleSchema,
+    InvalidData(&'static str),
+    LockPoisoned,
 }
 
 impl fmt::Display for StorageError {
@@ -27,6 +31,8 @@ impl fmt::Display for StorageError {
                 write!(formatter, "unsupported SQLite schema version {version}")
             }
             Self::IncompatibleSchema => write!(formatter, "incompatible SQLite schema"),
+            Self::InvalidData(message) => write!(formatter, "invalid SQLite data: {message}"),
+            Self::LockPoisoned => write!(formatter, "SQLite connection lock poisoned"),
         }
     }
 }
@@ -35,8 +41,11 @@ impl Error for StorageError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Io(error) => Some(error),
-            Self::Sqlite(error) => Some(error),
-            Self::UnsupportedVersion(_) | Self::IncompatibleSchema => None,
+            Self::Sqlite(error) => Some(error.as_ref()),
+            Self::UnsupportedVersion(_)
+            | Self::IncompatibleSchema
+            | Self::InvalidData(_)
+            | Self::LockPoisoned => None,
         }
     }
 }
@@ -49,11 +58,15 @@ impl From<std::io::Error> for StorageError {
 
 impl From<rusqlite::Error> for StorageError {
     fn from(error: rusqlite::Error) -> Self {
-        Self::Sqlite(error)
+        Self::Sqlite(Box::new(error))
     }
 }
 
-pub fn initialize(data_directory: &Path) -> Result<Connection, StorageError> {
+pub fn initialize(data_directory: &Path) -> Result<scores::ScoreStore, StorageError> {
+    Ok(scores::ScoreStore::new(open_connection(data_directory)?))
+}
+
+fn open_connection(data_directory: &Path) -> Result<Connection, StorageError> {
     fs::create_dir_all(data_directory)?;
     let mut connection = Connection::open(data_directory.join(DATABASE_NAME))?;
     connection.busy_timeout(Duration::from_millis(250))?;

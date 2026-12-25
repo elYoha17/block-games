@@ -43,8 +43,8 @@ pub fn run() {
         .setup(|app| {
             match app.path().app_data_dir() {
                 Ok(directory) => match storage::initialize(&directory) {
-                    Ok(connection) => {
-                        app.manage(Mutex::new(connection));
+                    Ok(scores) => {
+                        app.manage(scores);
                     }
                     Err(error) => eprintln!("Failed to initialize SQLite storage: {error}"),
                 },
