@@ -10,6 +10,7 @@
     "test:ipc": "node --test tests/snapshot-store.test.mjs",
     "test:render": "node --test tests/layout.test.mjs",
     "test:splash": "node --test tests/splash.test.mjs",
+    "test:input": "node --test tests/input.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

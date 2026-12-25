@@ -1,3 +1,5 @@
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::console::{
@@ -344,6 +346,7 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
 #[derive(Debug)]
 pub struct IpcState {
     runtime: Runtime,
+    held_keys: HashMap<Key, String>,
     context: Context,
     view_id: u64,
     revision: u64,
@@ -362,6 +365,7 @@ impl IpcState {
         let snapshot = project(runtime.console(), context, 1, 0);
         Self {
             runtime,
+            held_keys: HashMap::new(),
             context,
             view_id: 1,
             revision: 0,
@@ -373,19 +377,35 @@ impl IpcState {
         self.snapshot.clone()
     }
 
+    pub fn is_key_held(&self, key: Key) -> bool {
+        self.held_keys.get(&key) == Some(&self.snapshot.view_id)
+    }
+
     pub fn dispatch(&mut self, request: Request) -> (Snapshot, ConsoleEffect) {
         let no_game_tick = |_: &mut ConsoleState| ConsoleEffect::None;
         let effect = match request {
-            Request::KeyDown { key, view_id } if view_id == self.snapshot.view_id => {
-                self.runtime.handle_key(key, no_game_tick)
+            Request::KeyDown { key, view_id }
+                if view_id == self.snapshot.view_id && !self.held_keys.contains_key(&key) =>
+            {
+                let effect = self.runtime.handle_key(key, no_game_tick);
+                self.held_keys.insert(key, view_id);
+                effect
             }
-            Request::KeyUp { key: _, view_id } if view_id == self.snapshot.view_id => {
-                self.runtime.advance(no_game_tick)
+            Request::KeyUp { key, view_id } if self.held_keys.get(&key) == Some(&view_id) => {
+                let was_current = self.is_key_held(key);
+                let effect = if was_current {
+                    self.runtime.advance(no_game_tick)
+                } else {
+                    ConsoleEffect::None
+                };
+                self.held_keys.remove(&key);
+                effect
             }
             Request::Advance {
                 session_id,
                 view_id,
-            } if view_id == self.snapshot.view_id
+            } if self.runtime.console().can_advance()
+                && view_id == self.snapshot.view_id
                 && self
                     .snapshot
                     .session
@@ -399,6 +419,9 @@ impl IpcState {
                 visible,
                 layout_usable,
             } => {
+                if !focused || !visible || !layout_usable {
+                    self.held_keys.clear();
+                }
                 self.runtime.set_window_state(WindowState {
                     focused,
                     visible,
@@ -407,6 +430,7 @@ impl IpcState {
                 ConsoleEffect::None
             }
             Request::SuspendInput {} => {
+                self.held_keys.clear();
                 self.runtime.suspend_input();
                 ConsoleEffect::None
             }
@@ -423,6 +447,8 @@ impl IpcState {
     fn refresh(&mut self) {
         let context = Context::of(self.runtime.console());
         if context != self.context {
+            // Keep the original view for held keys until their physical release.
+            // They cannot act in the new view.
             self.view_id = self.view_id.saturating_add(1);
             self.context = context;
         }
@@ -447,7 +473,64 @@ mod tests {
 
     fn key(state: &mut IpcState, key: Key) {
         let view_id = state.snapshot.view_id.clone();
-        state.dispatch(Request::KeyDown { key, view_id });
+        state.dispatch(Request::KeyDown {
+            key,
+            view_id: view_id.clone(),
+        });
+        state.dispatch(Request::KeyUp { key, view_id });
+    }
+
+    #[test]
+    fn held_enter_cannot_confirm_the_next_view() {
+        let mut state = state();
+        let menu = state.snapshot();
+        state.dispatch(Request::KeyDown {
+            key: Key::Enter,
+            view_id: menu.view_id.clone(),
+        });
+        let selector = state.snapshot();
+        assert_eq!(selector.screen, Screen::DifficultySelect);
+        assert!(!state.is_key_held(Key::Enter));
+        state.dispatch(Request::KeyDown {
+            key: Key::Enter,
+            view_id: selector.view_id.clone(),
+        });
+        assert_eq!(state.snapshot(), selector);
+        state.dispatch(Request::KeyUp {
+            key: Key::Enter,
+            view_id: menu.view_id,
+        });
+        key(&mut state, Key::Enter);
+        assert_eq!(state.snapshot().screen, Screen::Game);
+    }
+
+    #[test]
+    fn repeated_key_down_requires_a_matching_release() {
+        let mut state = IpcState::new(Runtime::with_test_games(&[
+            GameId::Snake,
+            GameId::Tank,
+            GameId::Blockfall,
+        ]));
+        let view_id = state.snapshot().view_id;
+        for _ in 0..2 {
+            state.dispatch(Request::KeyDown {
+                key: Key::Down,
+                view_id: view_id.clone(),
+            });
+        }
+        assert_eq!(state.snapshot().selected_game, Some(GameId::Tank));
+        state.dispatch(Request::KeyUp {
+            key: Key::Down,
+            view_id: "old".into(),
+        });
+        assert!(state.is_key_held(Key::Down));
+        state.dispatch(Request::KeyUp {
+            key: Key::Down,
+            view_id: view_id.clone(),
+        });
+        assert!(!state.is_key_held(Key::Down));
+        key(&mut state, Key::Down);
+        assert_eq!(state.snapshot().selected_game, Some(GameId::Blockfall));
     }
 
     #[test]

@@ -3,6 +3,7 @@ import { consoleClient } from "./tauri";
 import { GridRenderer } from "./rendering/grid";
 import { renderHud, showNotice } from "./rendering/hud";
 import { startSplash } from "./splash";
+import { ConsoleController } from "./console/controller";
 
 void startSplash(async () => {
   try {
@@ -14,7 +15,10 @@ void startSplash(async () => {
       renderHud(snapshot);
     });
     if (isTauri()) {
-      await consoleClient.getSnapshot();
+      const snapshot = await consoleClient.getSnapshot();
+      new ConsoleController(consoleClient, () => {
+        showNotice("La communication avec la console a été interrompue.");
+      }).start(snapshot);
     }
   } catch (error: unknown) {
     console.error("Failed to initialize the console", error);
