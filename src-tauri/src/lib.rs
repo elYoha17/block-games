@@ -2,6 +2,7 @@ pub mod console;
 pub mod game;
 pub mod grid;
 pub mod input;
+pub mod runtime;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {

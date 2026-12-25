@@ -54,6 +54,11 @@ impl Default for ConsoleState {
 }
 
 impl ConsoleState {
+    #[cfg(test)]
+    pub(crate) fn with_test_games(games: &[GameId]) -> Self {
+        Self::new(Navigation::new(super::Catalog::from_available(games)))
+    }
+
     fn new(navigation: Navigation) -> Self {
         Self {
             navigation,
@@ -81,6 +86,16 @@ impl ConsoleState {
                 .session
                 .as_ref()
                 .is_some_and(|session| session.phase() == Phase::Running)
+    }
+
+    pub(crate) fn advance_tick(&mut self) -> bool {
+        if self.can_advance()
+            && let Some(session) = &mut self.session
+        {
+            session.advance_tick();
+            return true;
+        }
+        false
     }
 
     pub fn set_window_state(&mut self, window: WindowState) {

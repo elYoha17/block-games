@@ -14,6 +14,7 @@ pub struct Session {
     difficulty: Difficulty,
     phase: Phase,
     score: Score,
+    active_ticks: u64,
     record_status: Option<RecordStatus>,
 }
 
@@ -25,6 +26,7 @@ impl Session {
             difficulty,
             phase: Phase::Waiting,
             score: Score::default(),
+            active_ticks: 0,
             record_status: None,
         }
     }
@@ -44,6 +46,9 @@ impl Session {
     pub fn score(&self) -> Score {
         self.score
     }
+    pub fn active_ticks(&self) -> u64 {
+        self.active_ticks
+    }
     pub fn record_status(&self) -> Option<RecordStatus> {
         self.record_status
     }
@@ -54,6 +59,10 @@ impl Session {
 
     pub(super) fn add_score(&mut self, points: u32) {
         self.score.add(points);
+    }
+
+    pub(super) fn advance_tick(&mut self) {
+        self.active_ticks = self.active_ticks.saturating_add(1);
     }
 
     pub(super) fn set_record_status(&mut self, status: RecordStatus) {
