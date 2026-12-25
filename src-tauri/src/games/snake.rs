@@ -16,6 +16,16 @@ pub struct Snake {
     score: Score,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum MovementResult {
+    Moved,
+    FoodReached {
+        head: Position,
+        direction: Direction,
+    },
+    Collision,
+}
+
 impl Snake {
     pub fn new() -> Self {
         Self::with_rng(&mut rand::rng())
@@ -90,18 +100,51 @@ impl Snake {
         true
     }
 
-    /// Return the direction of a due movement for the session to resolve.
-    /// The session calls this only while running.
-    pub fn advance_tick(&mut self) -> Option<Direction> {
+    /// Resolve a due movement. The session calls this only while running.
+    pub fn advance_tick(&mut self) -> Option<MovementResult> {
         self.elapsed_ticks += 1;
         if self.elapsed_ticks < self.movement_interval {
             return None;
         }
         self.elapsed_ticks = 0;
-        if let Some(direction) = self.pending_direction.take() {
-            self.direction = direction;
+        let direction = self.pending_direction.take().unwrap_or(self.direction);
+        Some(self.resolve_movement(direction))
+    }
+
+    fn resolve_movement(&mut self, direction: Direction) -> MovementResult {
+        let head = self.body.front().expect("snake must have a head");
+        let Some(next_head) = head.step(direction) else {
+            return MovementResult::Collision;
+        };
+        if !(0..GRID_WIDTH as i16).contains(&next_head.x)
+            || !(0..GRID_HEIGHT as i16).contains(&next_head.y)
+        {
+            return MovementResult::Collision;
         }
-        Some(self.direction)
+
+        let eating = self.food == Some(next_head);
+        // The tail is available only when it will be removed by this move.
+        let occupied = self.body.len() - usize::from(!eating);
+        if self
+            .body
+            .iter()
+            .take(occupied)
+            .any(|&cell| cell == next_head)
+        {
+            return MovementResult::Collision;
+        }
+        if eating {
+            // Growth and scoring are committed together in the next step.
+            return MovementResult::FoodReached {
+                head: next_head,
+                direction,
+            };
+        }
+
+        self.body.push_front(next_head);
+        self.body.pop_back();
+        self.direction = direction;
+        MovementResult::Moved
     }
 }
 
@@ -134,7 +177,144 @@ mod tests {
 
     use rand::{SeedableRng, rngs::StdRng};
 
-    use super::{Difficulty, Direction, GRID_HEIGHT, GRID_WIDTH, Position, Snake, select_food};
+    use super::{
+        Difficulty, Direction, GRID_HEIGHT, GRID_WIDTH, MovementResult, Position, Snake,
+        select_food,
+    };
+
+    fn position(x: i16, y: i16) -> Position {
+        Position { x, y }
+    }
+
+    fn snake_with_body(body: &[Position], direction: Direction) -> Snake {
+        let mut snake = Snake::with_rng(&mut StdRng::seed_from_u64(1));
+        snake.body = body.iter().copied().collect();
+        snake.direction = direction;
+        snake.food = Some(position(0, 0));
+        snake.score.add((body.len() - 3) as u32);
+        snake
+    }
+
+    fn move_once(snake: &mut Snake) -> MovementResult {
+        for _ in 1..snake.movement_interval {
+            assert_eq!(snake.advance_tick(), None);
+        }
+        snake.advance_tick().expect("movement must be due")
+    }
+
+    #[test]
+    fn s04_movement_without_food_preserves_length_and_score() {
+        let mut snake = snake_with_body(
+            &[position(6, 12), position(5, 12), position(4, 12)],
+            Direction::Right,
+        );
+        let score = snake.score();
+        assert_eq!(move_once(&mut snake), MovementResult::Moved);
+        assert_eq!(
+            snake.body,
+            VecDeque::from([position(7, 12), position(6, 12), position(5, 12)])
+        );
+        assert_eq!(snake.score(), score);
+        assert_eq!(snake.food(), Some(position(0, 0)));
+    }
+
+    #[test]
+    fn s08_border_collisions_preserve_the_last_legal_state() {
+        for (body, direction) in [
+            (
+                [position(0, 2), position(1, 2), position(2, 2)],
+                Direction::Left,
+            ),
+            (
+                [position(11, 2), position(10, 2), position(9, 2)],
+                Direction::Right,
+            ),
+            (
+                [position(2, 0), position(2, 1), position(2, 2)],
+                Direction::Up,
+            ),
+            (
+                [position(2, 23), position(2, 22), position(2, 21)],
+                Direction::Down,
+            ),
+        ] {
+            let mut snake = snake_with_body(&body, direction);
+            let initial = snake.clone();
+            assert_eq!(move_once(&mut snake), MovementResult::Collision);
+            assert_eq!(snake, initial);
+        }
+    }
+
+    #[test]
+    fn s09_body_collision_preserves_the_last_legal_state() {
+        let mut snake = snake_with_body(
+            &[
+                position(2, 2),
+                position(2, 3),
+                position(1, 3),
+                position(1, 2),
+                position(1, 1),
+            ],
+            Direction::Up,
+        );
+        let initial = snake.clone();
+        assert!(snake.queue_direction(Direction::Left));
+        assert_eq!(move_once(&mut snake), MovementResult::Collision);
+        assert_eq!(snake.body, initial.body);
+        assert_eq!(snake.direction, initial.direction);
+        assert_eq!(snake.score, initial.score);
+        assert_eq!(snake.food, initial.food);
+        assert_eq!(snake.pending_direction, None);
+    }
+
+    #[test]
+    fn s10_moving_into_the_vacated_tail_is_legal() {
+        let mut snake = snake_with_body(
+            &[
+                position(2, 2),
+                position(2, 3),
+                position(1, 3),
+                position(1, 2),
+            ],
+            Direction::Up,
+        );
+        let score = snake.score();
+        assert!(snake.queue_direction(Direction::Left));
+        assert_eq!(move_once(&mut snake), MovementResult::Moved);
+        assert_eq!(
+            snake.body,
+            VecDeque::from([
+                position(1, 2),
+                position(2, 2),
+                position(2, 3),
+                position(1, 3)
+            ])
+        );
+        assert_eq!(snake.direction(), Direction::Left);
+        assert_eq!(snake.score(), score);
+    }
+
+    #[test]
+    fn food_reached_leaves_growth_and_scoring_uncommitted() {
+        let mut snake = snake_with_body(
+            &[position(6, 12), position(5, 12), position(4, 12)],
+            Direction::Right,
+        );
+        snake.food = Some(position(6, 11));
+        let initial = snake.clone();
+        assert!(snake.queue_direction(Direction::Up));
+        assert_eq!(
+            move_once(&mut snake),
+            MovementResult::FoodReached {
+                head: position(6, 11),
+                direction: Direction::Up
+            }
+        );
+        assert_eq!(snake.body, initial.body);
+        assert_eq!(snake.direction, initial.direction);
+        assert_eq!(snake.food, initial.food);
+        assert_eq!(snake.score, initial.score);
+    }
 
     #[test]
     fn s02_waiting_rejects_left_and_accepts_legal_start_directions() {
@@ -157,15 +337,18 @@ mod tests {
         ] {
             let mut snake =
                 Snake::with_difficulty_and_rng(difficulty, &mut StdRng::seed_from_u64(1));
+            snake.food = Some(Position { x: 0, y: 0 });
             assert!(snake.start_direction(Direction::Right));
             for _ in 1..interval {
                 assert_eq!(snake.advance_tick(), None);
             }
-            assert_eq!(snake.advance_tick(), Some(Direction::Right));
+            assert_eq!(snake.advance_tick(), Some(MovementResult::Moved));
+            assert_eq!(snake.body().front(), Some(&Position { x: 7, y: 12 }));
             for _ in 1..interval {
                 assert_eq!(snake.advance_tick(), None);
             }
-            assert_eq!(snake.advance_tick(), Some(Direction::Right));
+            assert_eq!(snake.advance_tick(), Some(MovementResult::Moved));
+            assert_eq!(snake.body().front(), Some(&Position { x: 8, y: 12 }));
         }
     }
 
@@ -196,7 +379,7 @@ mod tests {
         for _ in 0..5 {
             assert_eq!(snake.advance_tick(), None);
         }
-        assert_eq!(snake.advance_tick(), Some(Direction::Up));
+        assert_eq!(snake.advance_tick(), Some(MovementResult::Moved));
         assert_eq!(snake.direction(), Direction::Up);
         assert!(snake.queue_direction(Direction::Left));
     }
@@ -210,7 +393,7 @@ mod tests {
         for _ in 0..5 {
             assert_eq!(snake.advance_tick(), None);
         }
-        assert_eq!(snake.advance_tick(), Some(Direction::Up));
+        assert_eq!(snake.advance_tick(), Some(MovementResult::Moved));
     }
 
     #[test]
