@@ -4,6 +4,7 @@ import { GridRenderer } from "./rendering/grid";
 import { renderHud, showNotice } from "./rendering/hud";
 import { startSplash } from "./splash";
 import { ConsoleController } from "./console/controller";
+import { renderScreen } from "./rendering/screens";
 
 void startSplash(async () => {
   try {
@@ -13,6 +14,7 @@ void startSplash(async () => {
     consoleClient.subscribe((snapshot) => {
       renderer.update(snapshot);
       renderHud(snapshot);
+      renderScreen(snapshot);
     });
     if (isTauri()) {
       const snapshot = await consoleClient.getSnapshot();

@@ -1,4 +1,10 @@
-import type { RecordValue, Snapshot } from "../types";
+import type { Difficulty, GameId, RecordValue, Snapshot } from "../types";
+
+const cadence: Record<GameId, Record<Difficulty, string>> = {
+  snake: { easy: "Déplacement · 200 ms", normal: "Déplacement · 150 ms", hard: "Déplacement · 100 ms" },
+  tank: { easy: "Réaction · 650 ms", normal: "Réaction · 600 ms", hard: "Réaction · 550 ms" },
+  blockfall: { easy: "Descente · 900 ms", normal: "Descente · 700 ms", hard: "Descente · 500 ms" },
+};
 
 function element(id: string): HTMLElement {
   const result = document.getElementById(id);
@@ -22,11 +28,17 @@ export function renderHud(snapshot: Snapshot): void {
   const record = session?.bestScore ?? (snapshot.selectedDifficulty
     ? game?.difficulties.find((entry) => entry.difficulty === snapshot.selectedDifficulty)?.bestScore
     : game?.bestScore);
-  element("record").textContent = record ? formatRecord(record) : "Indisponible";
+  const recordDifficulty = snapshot.screen === "menu" && record?.kind === "known" && game?.bestDifficulty
+    ? game.difficulties.find(entry => entry.difficulty === game.bestDifficulty)?.label : null;
+  element("record").textContent = record ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : "Indisponible";
+  const difficulty = session?.difficulty ?? snapshot.selectedDifficulty;
+  const speed = game && difficulty ? cadence[game.gameId][difficulty] : null;
+  element("speed-row").hidden = !speed;
+  element("speed").textContent = speed ?? "";
   const phases = { waiting: "EN ATTENTE", running: "EN COURS", paused: "EN PAUSE", finished: "TERMINÉ" };
   element("phase").textContent = session ? phases[session.phase] : snapshot.screen === "menu" ? "MENU" : "DIFFICULTÉ";
   const commands = element("commands");
-  const labels = session
+  const labels = snapshot.dialog ? ["↑ ↓ ← → Choisir", "Entrée Valider", "Échap Annuler"] : session
     ? session.phase === "finished" ? ["Entrée Rejouer", "Échap Menu"]
       : session.phase === "paused" ? ["P Reprendre", "Échap Abandonner"]
       : session.phase === "running" ? ["↑ ↓ ← → Direction", "P Pause", "Échap Abandonner"]

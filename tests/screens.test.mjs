@@ -1,0 +1,27 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import test from "node:test";
+import ts from "typescript";
+
+const source = await readFile(new URL("../src/rendering/screens.ts", import.meta.url), "utf8");
+const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext } });
+const { screenLines } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
+const levels = ["easy", "normal", "hard"].map((difficulty, i) => ({ difficulty, label: ["FACILE", "NORMAL", "DIFFICILE"][i] }));
+const catalog = ["snake", "tank"].map(gameId => ({ gameId, label: gameId.toUpperCase(), difficulties: levels }));
+
+test("C04: menu displays the selected game and handles an empty catalog", () => {
+  assert.deepEqual(screenLines({ screen: "menu", catalog, selectedGame: "tank" }), { title: "JEUX", lines: ["SNAKE", "TANK"], selected: 1 });
+  assert.deepEqual(screenLines({ screen: "menu", catalog: [], selectedGame: null }), { title: "JEUX", lines: ["Aucun jeu disponible"], selected: -1 });
+});
+
+test("C05: difficulty and return display the selection supplied by Rust", () => {
+  const state = { screen: "difficulty_select", catalog, selectedGame: "tank", selectedDifficulty: "normal" };
+  assert.deepEqual(screenLines(state), { title: "DIFFICULTÉ", lines: ["FACILE", "NORMAL", "DIFFICILE"], selected: 1 });
+  assert.equal(screenLines({ ...state, selectedDifficulty: "hard" }).selected, 2);
+  assert.equal(screenLines({ ...state, screen: "menu" }).selected, 1);
+});
+
+test("dialogs display the current choice over the underlying screen", () => {
+  assert.deepEqual(screenLines({ dialog: { kind: "exit_application", choice: "no" } }), { title: "Quitter l’application ?", lines: ["NON", "OUI"], selected: 0 });
+  assert.equal(screenLines({ dialog: { kind: "abandon", choice: "yes" } }).selected, 1);
+});

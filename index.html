@@ -20,12 +20,14 @@
       <div class="console-body">
         <div class="board-viewport">
           <canvas id="board" role="img" aria-label="Terrain de jeu"></canvas>
+          <section id="screen-content" class="screen-content" aria-live="polite"></section>
         </div>
         <aside class="hud" aria-label="Informations de jeu">
           <dl>
             <div><dt>JEU</dt><dd id="game-name">—</dd></div>
             <div><dt>SCORE</dt><dd id="score">—</dd></div>
             <div><dt>RECORD</dt><dd id="record">Indisponible</dd></div>
+            <div id="speed-row" hidden><dt>CADENCE</dt><dd id="speed"></dd></div>
             <div><dt>ÉTAT</dt><dd id="phase">MENU</dd></div>
           </dl>
           <p id="notice" role="status"></p>
