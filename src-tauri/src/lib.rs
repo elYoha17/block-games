@@ -63,6 +63,7 @@ mod tests {
         assert_eq!(window["minHeight"], 640);
         assert_eq!(window["resizable"], true);
         assert_eq!(window["decorations"], true);
+        assert_eq!(window["backgroundColor"], "#0B1015");
         assert_eq!(window["maximized"], true);
         assert_eq!(window["width"], 560);
         assert_eq!(window["height"], 680);

@@ -4,6 +4,7 @@ use crate::console::{
     Choice, ConsoleEffect, ConsoleState, DialogKind, NavigationView, RecordStatus, WindowState,
 };
 use crate::game::{Difficulty, GameId, Outcome, Phase};
+use crate::grid::{GRID_HEIGHT, GRID_WIDTH};
 use crate::input::Key;
 use crate::runtime::Runtime;
 
@@ -330,8 +331,10 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
             .copied()
             .map(catalog_entry)
             .collect(),
-        // The common grid and game renderers have yet to be integrated.
-        grid: None,
+        grid: Some(GridSize {
+            width: GRID_WIDTH,
+            height: GRID_HEIGHT,
+        }),
         session,
         dialog,
         storage_status: StorageStatus::Unavailable,
@@ -515,6 +518,13 @@ mod tests {
             )
             .is_ok()
         );
+    }
+
+    #[test]
+    fn snapshot_exposes_the_shared_grid_dimensions() {
+        let snapshot = serde_json::to_value(IpcState::default().snapshot()).unwrap();
+        assert_eq!(snapshot["grid"]["width"], 12);
+        assert_eq!(snapshot["grid"]["height"], 24);
     }
 
     #[test]

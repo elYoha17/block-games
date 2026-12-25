@@ -1,0 +1,45 @@
+import type { RecordValue, Snapshot } from "../types";
+
+function element(id: string): HTMLElement {
+  const result = document.getElementById(id);
+  if (!result) throw new Error(`Missing console element: ${id}`);
+  return result;
+}
+
+export function formatRecord(record: RecordValue): string {
+  switch (record.kind) {
+    case "known": return String(record.score).padStart(6, "0");
+    case "missing": return "—";
+    case "unavailable": return "Indisponible";
+  }
+}
+
+export function renderHud(snapshot: Snapshot): void {
+  const session = snapshot.session;
+  const game = snapshot.catalog.find((entry) => entry.gameId === snapshot.selectedGame);
+  element("game-name").textContent = game?.label ?? "—";
+  element("score").textContent = session ? String(session.score).padStart(6, "0") : "—";
+  const record = session?.bestScore ?? (snapshot.selectedDifficulty
+    ? game?.difficulties.find((entry) => entry.difficulty === snapshot.selectedDifficulty)?.bestScore
+    : game?.bestScore);
+  element("record").textContent = record ? formatRecord(record) : "Indisponible";
+  const phases = { waiting: "EN ATTENTE", running: "EN COURS", paused: "EN PAUSE", finished: "TERMINÉ" };
+  element("phase").textContent = session ? phases[session.phase] : snapshot.screen === "menu" ? "MENU" : "DIFFICULTÉ";
+  const commands = element("commands");
+  const labels = session
+    ? session.phase === "finished" ? ["Entrée Rejouer", "Échap Menu"]
+      : session.phase === "paused" ? ["P Reprendre", "Échap Abandonner"]
+      : session.phase === "running" ? ["↑ ↓ ← → Direction", "P Pause", "Échap Abandonner"]
+      : ["↑ ↓ ← → Démarrer", "Échap Menu"]
+    : snapshot.screen === "menu" ? ["↑ ↓ Choisir", "Entrée Valider", "Échap Quitter"]
+      : ["↑ ↓ Difficulté", "Entrée Valider", "Échap Retour"];
+  commands.replaceChildren(...labels.map((label) => {
+    const span = document.createElement("span");
+    span.textContent = label;
+    return span;
+  }));
+}
+
+export function showNotice(message: string): void {
+  element("notice").textContent = message;
+}

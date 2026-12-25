@@ -1,23 +1,39 @@
 <!doctype html>
-<html lang="fr">
+<html lang="fr" class="is-starting">
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Block Games</title>
+    <link rel="stylesheet" href="/src/styles.css" />
     <script type="module" src="/src/main.ts"></script>
   </head>
   <body>
-    <main class="welcome">
-      <h1>
-        <img
-          class="welcome-logo"
-          src="/branding/block-games-logo.png"
-          alt="Block Games"
-          width="1254"
-          height="1254"
-        />
-      </h1>
-      <p>Console de jeux locale</p>
+    <div class="splash" id="splash" role="status" aria-label="Démarrage de Block Games">
+      <img src="/branding/block-games-logo.png" alt="" width="160" height="160" />
+      <span>BLOCK GAMES</span>
+    </div>
+    <main class="console" aria-label="Console Block Games" inert>
+      <header class="console-header">
+        <img src="/branding/block-games-logo.png" alt="" width="28" height="28" />
+        <h1>BLOCK GAMES</h1>
+      </header>
+      <div class="console-body">
+        <div class="board-viewport">
+          <canvas id="board" role="img" aria-label="Terrain de jeu"></canvas>
+        </div>
+        <aside class="hud" aria-label="Informations de jeu">
+          <dl>
+            <div><dt>JEU</dt><dd id="game-name">—</dd></div>
+            <div><dt>SCORE</dt><dd id="score">—</dd></div>
+            <div><dt>RECORD</dt><dd id="record">Indisponible</dd></div>
+            <div><dt>ÉTAT</dt><dd id="phase">MENU</dd></div>
+          </dl>
+          <p id="notice" role="status"></p>
+        </aside>
+      </div>
+      <footer class="commands" id="commands" aria-label="Commandes">
+        <span>↑ ↓ Choisir</span><span>Entrée Valider</span><span>Échap Quitter</span>
+      </footer>
     </main>
   </body>
 </html>

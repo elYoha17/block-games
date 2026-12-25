@@ -6,7 +6,7 @@
 **Produit : console de jeux locale pour ordinateur**  
 **Périmètre : console, Snake, Tank, Blockfall et meilleurs scores SQLite**
 
-> Ce document remplace la proposition précédente. Une seule grille verticale est désormais obligatoire pour les trois jeux. Les règles proposées ci-dessous forment un ensemble cohérent, suffisamment précis pour servir de référence lors de l'implémentation. Les trois niveaux de difficulté, les records distincts par difficulté, la taille minimale de fenêtre, les deux matrices de chars et l'avantage de vitesse des projectiles du joueur sont des exigences ajoutées par le porteur du projet. Les dimensions chiffrées, les barèmes de vitesses, les autres règles de Tank et de Blockfall et les choix d'architecture qui n'ont pas encore été expressément validés restent des propositions, et non des décisions déjà approuvées.
+> Ce document remplace la proposition précédente. Une seule grille verticale de 12 × 24 cases est confirmée pour les trois jeux. Les règles proposées ci-dessous forment un ensemble cohérent, suffisamment précis pour servir de référence lors de l'implémentation. Les trois niveaux de difficulté, les records distincts par difficulté, la taille minimale de fenêtre, les deux matrices de chars et l'avantage de vitesse des projectiles du joueur sont des exigences ajoutées par le porteur du projet. Les autres dimensions chiffrées, les barèmes de vitesses, les autres règles de Tank et de Blockfall et les choix d'architecture qui n'ont pas encore été expressément validés restent des propositions.
 >
 > Dans ce document, **Blockfall** est le nom de travail d'un jeu original de la famille des jeux de pièces tombantes que le porteur du projet appelle Tetris. Ses pièces, son mécanisme de cascades et sa progression sont définis ici, sans reproduire un jeu existant à l'identique.
 
@@ -1465,7 +1465,7 @@ Le futur Game Builder sera réservé aux développeurs et permettra de construir
 | Sujet | Statut |
 |---|---|
 | Console locale, mêmes proportions et même terrain pour tous les jeux, contrôle au clavier | Exigence confirmée |
-| Terrain vertical pour les trois jeux, 12 × 24 et cellule nominale de 20 px | Orientation confirmée ; dimensions chiffrées proposées |
+| Terrain vertical pour les trois jeux, 12 × 24 et cellule nominale de 20 px | Orientation et grille 12 × 24 confirmées ; cellule nominale de 20 px proposée |
 | Taille minimale de fenêtre adaptée au jeu | Exigence confirmée ; valeur 520 × 640 proposée |
 | Trois difficultés par jeu, changement de vitesse seulement ; réactions adverses peu prononcées | Exigence confirmée ; barèmes chiffrés et écran de sélection proposés |
 | Silhouettes du char principal et secondaire ; projectile joueur plus rapide | Exigences confirmées ; modalités détaillées des collisions, vitesses et IA proposées |

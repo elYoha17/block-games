@@ -4,31 +4,136 @@
   background: #0b1015;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
+  --chassis: #0b1015;
+  --board-background: #111827;
+  --grid-line: #1b2432;
+  --frame: #435062;
+  --text: #e5e7eb;
+  --muted: #9ca3af;
+  --accent: #86efac;
+  --alert: #ef4444;
+  --snake-head: #86efac;
+  --snake-body: #22c55e;
+  --food: #ef4444;
+  --player-tank: #60a5fa;
+  --enemy-tank: #f97316;
+  --player-projectile: #e0f2fe;
+  --enemy-projectile: #fcd34d;
+  --falling-block: #c084fc;
+  --fixed-block: #64748b;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  overflow: hidden;
 }
 
 body {
-  min-height: 100vh;
-  margin: 0;
   display: grid;
   place-items: center;
 }
 
-.welcome {
-  width: min(20rem, 80vw, 70vh);
-  text-align: center;
+.console {
+  width: min(100%, 1100px, calc(50dvh + 260px));
+  height: 100%;
+  height: 100dvh;
+  padding: 16px;
+  display: grid;
+  grid-template-rows: 36px minmax(0, 1fr) 48px;
+  gap: 12px;
+  background: var(--chassis);
+  opacity: 1;
+  transition: opacity 300ms ease-in-out;
 }
 
-.welcome h1 {
+.splash {
+  position: fixed;
+  inset: 0;
+  z-index: 1;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: 12px;
+  background: var(--chassis);
+  color: var(--text);
+  font-size: 18px;
+  letter-spacing: 0.12em;
+  opacity: 1;
+  transition: opacity 300ms ease-in-out;
+  pointer-events: none;
+}
+
+.splash img { object-fit: contain; }
+.is-starting .console { opacity: 0; }
+.is-revealing .splash { opacity: 0; }
+
+.console-header, .commands, .hud {
+  border: 1px solid var(--frame);
+}
+
+.console-header {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+}
+
+.console-header img { object-fit: contain; }
+.console-header h1 {
   margin: 0;
+  font-size: 18px;
+  letter-spacing: 0.12em;
 }
 
-.welcome-logo {
+.console-body {
+  min-width: 0;
+  min-height: 0;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 224px;
+  gap: 16px;
+}
+
+.board-viewport {
+  min-width: 0;
+  min-height: 0;
+  background: var(--chassis);
+}
+
+#board {
   display: block;
   width: 100%;
-  height: auto;
-  object-fit: contain;
+  height: 100%;
 }
 
-.welcome p {
-  color: #9ca3af;
+.hud {
+  min-width: 0;
+  min-height: 0;
+  padding: 12px;
+  background: var(--board-background);
+}
+
+.hud dl { margin: 0; }
+.hud dl > div + div { margin-top: 20px; }
+.hud dt, .commands { color: var(--muted); }
+.hud dt { font-size: 12px; letter-spacing: 0.08em; }
+.hud dd {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 18px;
+  overflow-wrap: anywhere;
+}
+
+#notice { color: var(--alert); font-size: 12px; }
+.commands {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  padding: 4px 8px;
+  font-size: 12px;
+  white-space: nowrap;
 }

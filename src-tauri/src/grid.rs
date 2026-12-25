@@ -1,3 +1,6 @@
+pub const GRID_WIDTH: u16 = 12;
+pub const GRID_HEIGHT: u16 = 24;
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct Position {
     pub x: i16,
