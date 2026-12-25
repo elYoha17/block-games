@@ -1,6 +1,14 @@
 use crate::game::{Difficulty, GameId};
 use crate::input::Key;
 
+mod dialog;
+mod session;
+mod state;
+
+pub use dialog::{Choice, Dialog, DialogKind, ExitAction};
+pub use session::{RecordStatus, Session};
+pub use state::{ConsoleEffect, ConsoleState, WindowState};
+
 const GAME_ORDER: [GameId; 3] = [GameId::Snake, GameId::Tank, GameId::Blockfall];
 const INSTALLED_GAMES: &[GameId] = &[];
 const DIFFICULTIES: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
