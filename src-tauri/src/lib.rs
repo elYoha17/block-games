@@ -7,6 +7,8 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    use std::path::Path;
+
     use serde_json::Value;
 
     #[test]
@@ -25,5 +27,20 @@ mod tests {
         assert_eq!(window["resizable"], true);
         assert!(window["width"].as_u64() >= window["minWidth"].as_u64());
         assert!(window["height"].as_u64() >= window["minHeight"].as_u64());
+    }
+
+    #[test]
+    fn bundle_icons_are_available() {
+        let config: Value = serde_json::from_str(include_str!("../tauri.conf.json"))
+            .expect("Tauri configuration should be valid JSON");
+        let icons = config["bundle"]["icon"]
+            .as_array()
+            .expect("Tauri configuration should define bundle icons");
+        assert!(icons.iter().any(|icon| icon == "icons/icon.ico"));
+
+        for icon in icons {
+            let path = icon.as_str().expect("Icon paths should be strings");
+            assert!(Path::new(env!("CARGO_MANIFEST_DIR")).join(path).is_file());
+        }
     }
 }

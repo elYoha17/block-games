@@ -14,12 +14,19 @@ body {
 }
 
 .welcome {
-  padding: 1rem;
+  width: min(20rem, 80vw);
   text-align: center;
 }
 
 .welcome h1 {
   margin: 0;
+}
+
+.welcome-logo {
+  display: block;
+  width: 100%;
+  height: auto;
+  object-fit: contain;
 }
 
 .welcome p {
