@@ -128,6 +128,17 @@ body {
 }
 .game-status h2 { font-size: 16px; margin: 0 0 8px; }
 .game-status p { font-size: 14px; margin: 4px 0; }
+.dialog-option {
+  border: 1px solid transparent;
+  padding: 4px;
+}
+.dialog-option::before { content: "○"; margin-right: 8px; }
+.dialog-option.selected {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: #20372e;
+}
+.dialog-option.selected::before { content: "●"; }
 
 #board {
   display: block;
@@ -145,14 +156,13 @@ body {
 .hud dl { margin: 0; }
 .hud dl > div + div { margin-top: 20px; }
 .hud dt, .commands { color: var(--muted); }
-.hud dt { font-size: 12px; letter-spacing: 0.08em; }
+.hud dt { font-size: 12px; letter-spacing: 0.08em; text-transform: uppercase; }
 .hud dd {
   margin: 4px 0 0;
   color: var(--text);
   font-size: 18px;
   overflow-wrap: anywhere;
 }
-
 #notice { color: var(--alert); font-size: 12px; }
 .commands {
   display: flex;

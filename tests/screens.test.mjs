@@ -22,7 +22,7 @@ test("C05: difficulty and return display the selection supplied by Rust", () => 
 });
 
 test("dialogs display the current choice over the underlying screen", () => {
-  assert.deepEqual(screenLines({ dialog: { kind: "exit_application", choice: "no" } }), { title: "Quitter l’application ?", lines: ["NON", "OUI"], selected: 0 });
+  assert.deepEqual(screenLines({ dialog: { kind: "exit_application", choice: "no" } }), { title: "Quitter l’application ?", lines: ["Non", "Oui"], selected: 0 });
   assert.equal(screenLines({ dialog: { kind: "abandon", choice: "yes" } }).selected, 1);
 });
 

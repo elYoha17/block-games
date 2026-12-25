@@ -3,7 +3,7 @@ import type { Snapshot } from "../types";
 export function screenLines(snapshot: Snapshot): { title: string; lines: string[]; selected: number } {
   if (snapshot.dialog) {
     const titles = { exit_application: "Quitter l’application ?", abandon: "Abandonner la partie ?", discard_unsaved: "Le score n’a pas pu être sauvegardé. Continuer ?" };
-    return { title: titles[snapshot.dialog.kind], lines: ["NON", "OUI"], selected: snapshot.dialog.choice === "yes" ? 1 : 0 };
+    return { title: titles[snapshot.dialog.kind], lines: ["Non", "Oui"], selected: snapshot.dialog.choice === "yes" ? 1 : 0 };
   }
   if (snapshot.screen === "menu") {
     return { title: "JEUX", lines: snapshot.catalog.length ? snapshot.catalog.map(game => game.label) : ["Aucun jeu disponible"], selected: snapshot.catalog.findIndex(game => game.gameId === snapshot.selectedGame) };
@@ -43,7 +43,10 @@ export function renderScreen(snapshot: Snapshot): void {
   container.replaceChildren(heading, ...lines.map((line, index) => {
     const item = document.createElement("p");
     item.textContent = line;
-    if (index === selected) item.className = "selected";
+    if (snapshot.dialog) {
+      item.className = index === selected ? "dialog-option selected" : "dialog-option";
+      if (index === selected) item.setAttribute("aria-current", "true");
+    } else if (index === selected) item.className = "selected";
     return item;
   }));
 }

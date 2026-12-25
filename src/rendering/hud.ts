@@ -1,10 +1,6 @@
-import type { Difficulty, GameId, RecordValue, Snapshot } from "../types";
+import type { Difficulty, RecordValue, Snapshot } from "../types";
 
-const cadence: Record<GameId, Record<Difficulty, string>> = {
-  snake: { easy: "Déplacement · 200 ms", normal: "Déplacement · 150 ms", hard: "Déplacement · 100 ms" },
-  tank: { easy: "Réaction · 650 ms", normal: "Réaction · 600 ms", hard: "Réaction · 550 ms" },
-  blockfall: { easy: "Descente · 900 ms", normal: "Descente · 700 ms", hard: "Descente · 500 ms" },
-};
+const difficultyLabels: Record<Difficulty, string> = { easy: "Facile", normal: "Normal", hard: "Difficile" };
 
 function element(id: string): HTMLElement {
   const result = document.getElementById(id);
@@ -32,9 +28,8 @@ export function renderHud(snapshot: Snapshot): void {
     ? game.difficulties.find(entry => entry.difficulty === game.bestDifficulty)?.label : null;
   element("record").textContent = record ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : "Indisponible";
   const difficulty = session?.difficulty ?? snapshot.selectedDifficulty;
-  const speed = game && difficulty ? cadence[game.gameId][difficulty] : null;
-  element("speed-row").hidden = !speed;
-  element("speed").textContent = speed ?? "";
+  element("difficulty-row").hidden = !difficulty;
+  element("difficulty").textContent = difficulty ? difficultyLabels[difficulty] : "";
   const phases = { waiting: "EN ATTENTE", running: "EN COURS", paused: "EN PAUSE", finished: "TERMINÉ" };
   element("phase").textContent = session ? phases[session.phase] : snapshot.screen === "menu" ? "MENU" : "DIFFICULTÉ";
   const commands = element("commands");
