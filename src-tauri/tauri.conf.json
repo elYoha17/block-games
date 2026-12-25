@@ -1,6 +1,6 @@
 {
   "$schema": "https://schema.tauri.app/config/2",
-  "productName": "block-games",
+  "productName": "Block Games",
   "version": "0.1.0",
   "identifier": "com.elYoha17.block-games",
   "build": {
@@ -10,16 +10,19 @@
     "frontendDist": "../dist"
   },
   "app": {
-    "withGlobalTauri": true,
     "windows": [
       {
-        "title": "block-games",
-        "width": 800,
-        "height": 600
+        "title": "Block Games",
+        "width": 560,
+        "height": 680,
+        "minWidth": 520,
+        "minHeight": 640,
+        "resizable": true
       }
     ],
     "security": {
-      "csp": null
+      "csp": "default-src 'self'; style-src 'self'; connect-src ipc: http://ipc.localhost",
+      "devCsp": "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; connect-src 'self' ipc: http://ipc.localhost ws://localhost:1420 ws://localhost:1421"
     }
   },
   "bundle": {
