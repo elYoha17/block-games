@@ -5,8 +5,10 @@ pub mod grid;
 pub mod input;
 pub mod ipc;
 pub mod runtime;
+pub mod storage;
 
 use std::sync::Mutex;
+use tauri::Manager;
 
 #[tauri::command]
 fn get_snapshot(
@@ -38,6 +40,18 @@ fn dispatch(
 pub fn run() {
     tauri::Builder::default()
         .manage(Mutex::new(ipc::IpcState::default()))
+        .setup(|app| {
+            match app.path().app_data_dir() {
+                Ok(directory) => match storage::initialize(&directory) {
+                    Ok(connection) => {
+                        app.manage(Mutex::new(connection));
+                    }
+                    Err(error) => eprintln!("Failed to initialize SQLite storage: {error}"),
+                },
+                Err(error) => eprintln!("Failed to resolve application data directory: {error}"),
+            }
+            Ok(())
+        })
         .invoke_handler(tauri::generate_handler![get_snapshot, dispatch])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
