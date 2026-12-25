@@ -15,6 +15,14 @@ pub struct Runtime {
 }
 
 impl Runtime {
+    #[cfg(test)]
+    pub(crate) fn with_test_games(games: &[crate::game::GameId]) -> Self {
+        Self {
+            console: ConsoleState::with_test_games(games),
+            ..Self::default()
+        }
+    }
+
     pub fn console(&self) -> &ConsoleState {
         &self.console
     }
@@ -38,6 +46,11 @@ impl Runtime {
 
     pub fn record_result(&mut self, session_id: u64, saved: bool) {
         self.console.record_result(session_id, saved);
+    }
+
+    pub fn suspend_input(&mut self) {
+        self.console.suspend_input();
+        self.clock.suspend();
     }
 
     pub fn advance(

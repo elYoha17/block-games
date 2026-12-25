@@ -112,6 +112,17 @@ impl ConsoleState {
         }
     }
 
+    pub fn suspend_input(&mut self) {
+        if let Some(session) = &mut self.session
+            && session.phase() == Phase::Running
+        {
+            session.set_phase(Phase::Paused);
+        }
+        if let Some(dialog) = &mut self.dialog {
+            dialog.resume_on_cancel = false;
+        }
+    }
+
     // The game calls this after accepting its own start action.
     pub fn start_game(&mut self) -> bool {
         if !self.window.usable() || self.dialog.is_some() {

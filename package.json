@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build",
+    "test:ipc": "node --test tests/snapshot-store.test.mjs",
     "preview": "vite preview",
     "tauri": "tauri"
   },

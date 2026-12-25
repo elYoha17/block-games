@@ -2,11 +2,42 @@ pub mod console;
 pub mod game;
 pub mod grid;
 pub mod input;
+pub mod ipc;
 pub mod runtime;
+
+use std::sync::Mutex;
+
+#[tauri::command]
+fn get_snapshot(
+    state: tauri::State<'_, Mutex<ipc::IpcState>>,
+) -> Result<ipc::Snapshot, ipc::ApiError> {
+    state
+        .lock()
+        .map(|state| state.snapshot())
+        .map_err(|_| ipc::ApiError::internal())
+}
+
+#[tauri::command]
+fn dispatch(
+    app: tauri::AppHandle,
+    state: tauri::State<'_, Mutex<ipc::IpcState>>,
+    request: ipc::Request,
+) -> Result<ipc::Snapshot, ipc::ApiError> {
+    let (snapshot, effect) = {
+        let mut state = state.lock().map_err(|_| ipc::ApiError::internal())?;
+        state.dispatch(request)
+    };
+    if effect == console::ConsoleEffect::CloseApplication {
+        app.exit(0);
+    }
+    Ok(snapshot)
+}
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
+        .manage(Mutex::new(ipc::IpcState::default()))
+        .invoke_handler(tauri::generate_handler![get_snapshot, dispatch])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
 }

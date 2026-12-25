@@ -1,0 +1,543 @@
+use serde::{Deserialize, Serialize};
+
+use crate::console::{
+    Choice, ConsoleEffect, ConsoleState, DialogKind, NavigationView, RecordStatus, WindowState,
+};
+use crate::game::{Difficulty, GameId, Outcome, Phase};
+use crate::input::Key;
+use crate::runtime::Runtime;
+
+#[derive(Debug, Deserialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase",
+    deny_unknown_fields
+)]
+pub enum Request {
+    KeyDown {
+        key: Key,
+        view_id: String,
+    },
+    KeyUp {
+        key: Key,
+        view_id: String,
+    },
+    Advance {
+        session_id: String,
+        view_id: String,
+    },
+    WindowState {
+        focused: bool,
+        visible: bool,
+        layout_usable: bool,
+    },
+    SuspendInput {},
+}
+
+#[derive(Debug, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ApiError {
+    code: &'static str,
+    message: &'static str,
+}
+
+impl ApiError {
+    pub fn internal() -> Self {
+        Self {
+            code: "INTERNAL_STATE_ERROR",
+            message: "Impossible de lire l’état de la console.",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Screen {
+    Menu,
+    DifficultySelect,
+    Game,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum PhaseName {
+    Waiting,
+    Running,
+    Paused,
+    Finished,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum RecordValue {
+    Known { score: u32 },
+    Missing,
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DifficultyEntry {
+    difficulty: Difficulty,
+    label: &'static str,
+    best_score: RecordValue,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CatalogEntry {
+    game_id: GameId,
+    label: &'static str,
+    difficulties: Vec<DifficultyEntry>,
+    best_score: RecordValue,
+    best_difficulty: Option<Difficulty>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct GridSize {
+    width: u16,
+    height: u16,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum CellKind {
+    SnakeHead,
+    SnakeBody,
+    Food,
+    PlayerTank,
+    EnemyTank,
+    PlayerProjectile,
+    EnemyProjectile,
+    FallingBlock,
+    FixedBlock,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct RenderCell {
+    x: i16,
+    y: i16,
+    kind: CellKind,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct PiecePreview {
+    piece_type: String,
+    offsets: Vec<PreviewOffset>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct PreviewOffset {
+    x: i16,
+    y: i16,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(
+    tag = "kind",
+    rename_all = "snake_case",
+    rename_all_fields = "camelCase"
+)]
+pub enum Hud {
+    Snake,
+    Tank {
+        remaining_lives: u8,
+        wave: u32,
+    },
+    Blockfall {
+        cleared_lines: u32,
+        next_piece: Option<PiecePreview>,
+    },
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ScoreStorageStatus {
+    Idle,
+    Pending,
+    Saved,
+    Failed,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SessionSnapshot {
+    session_id: String,
+    game_id: GameId,
+    difficulty: Difficulty,
+    phase: PhaseName,
+    outcome: Option<Outcome>,
+    score: u32,
+    active_ticks: String,
+    best_score: RecordValue,
+    score_storage_status: ScoreStorageStatus,
+    cells: Vec<RenderCell>,
+    hud: Option<Hud>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DialogName {
+    ExitApplication,
+    Abandon,
+    DiscardUnsaved,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct DialogSnapshot {
+    kind: DialogName,
+    choice: &'static str,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum StorageStatus {
+    Unavailable,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Snapshot {
+    revision: String,
+    view_id: String,
+    screen: Screen,
+    selected_game: Option<GameId>,
+    selected_difficulty: Option<Difficulty>,
+    catalog: Vec<CatalogEntry>,
+    grid: Option<GridSize>,
+    session: Option<SessionSnapshot>,
+    dialog: Option<DialogSnapshot>,
+    storage_status: StorageStatus,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Context {
+    screen: Screen,
+    session_id: Option<u64>,
+    phase: Option<Phase>,
+    dialog: Option<DialogKind>,
+}
+
+impl Context {
+    fn of(console: &ConsoleState) -> Self {
+        let session = console.session();
+        let screen = if session.is_some() {
+            Screen::Game
+        } else if matches!(
+            console.navigation().view(),
+            NavigationView::Difficulty { .. }
+        ) {
+            Screen::DifficultySelect
+        } else {
+            Screen::Menu
+        };
+        Self {
+            screen,
+            session_id: session.map(|s| s.id()),
+            phase: session.map(|s| s.phase()),
+            dialog: console.dialog().map(|d| d.kind),
+        }
+    }
+}
+
+fn catalog_entry(game: GameId) -> CatalogEntry {
+    let label = match game {
+        GameId::Snake => "SNAKE",
+        GameId::Tank => "TANK",
+        GameId::Blockfall => "BLOCKFALL",
+    };
+    let difficulties = [
+        (Difficulty::Easy, "FACILE"),
+        (Difficulty::Normal, "NORMAL"),
+        (Difficulty::Hard, "DIFFICILE"),
+    ]
+    .into_iter()
+    .map(|(difficulty, label)| DifficultyEntry {
+        difficulty,
+        label,
+        best_score: RecordValue::Unavailable,
+    })
+    .collect();
+    CatalogEntry {
+        game_id: game,
+        label,
+        difficulties,
+        best_score: RecordValue::Unavailable,
+        best_difficulty: None,
+    }
+}
+
+fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64) -> Snapshot {
+    let selected_difficulty = if context.screen == Screen::DifficultySelect {
+        match console.navigation().view() {
+            NavigationView::Difficulty { selected } => Some(selected),
+            NavigationView::Menu => None,
+        }
+    } else {
+        None
+    };
+    let session = console.session().map(|session| {
+        let (phase, outcome) = match session.phase() {
+            Phase::Waiting => (PhaseName::Waiting, None),
+            Phase::Running => (PhaseName::Running, None),
+            Phase::Paused => (PhaseName::Paused, None),
+            Phase::Finished(outcome) => (PhaseName::Finished, Some(outcome)),
+        };
+        let score_storage_status = match session.record_status() {
+            None => ScoreStorageStatus::Idle,
+            Some(RecordStatus::Pending) => ScoreStorageStatus::Pending,
+            Some(RecordStatus::Saved) => ScoreStorageStatus::Saved,
+            Some(RecordStatus::Failed) => ScoreStorageStatus::Failed,
+        };
+        SessionSnapshot {
+            session_id: session.id().to_string(),
+            game_id: session.game(),
+            difficulty: session.difficulty(),
+            phase,
+            outcome,
+            score: session.score().value(),
+            active_ticks: session.active_ticks().to_string(),
+            best_score: RecordValue::Unavailable,
+            score_storage_status,
+            cells: Vec::new(),
+            hud: None,
+        }
+    });
+    let dialog = console.dialog().map(|dialog| DialogSnapshot {
+        kind: match dialog.kind {
+            DialogKind::ExitApplication => DialogName::ExitApplication,
+            DialogKind::Abandon => DialogName::Abandon,
+            DialogKind::DiscardUnsaved(_) => DialogName::DiscardUnsaved,
+        },
+        choice: match dialog.choice {
+            Choice::No => "no",
+            Choice::Yes => "yes",
+        },
+    });
+    Snapshot {
+        revision: revision.to_string(),
+        view_id: view_id.to_string(),
+        screen: context.screen,
+        selected_game: console.navigation().selected_game(),
+        selected_difficulty,
+        catalog: console
+            .navigation()
+            .catalog()
+            .games()
+            .iter()
+            .copied()
+            .map(catalog_entry)
+            .collect(),
+        // The common grid and game renderers have yet to be integrated.
+        grid: None,
+        session,
+        dialog,
+        storage_status: StorageStatus::Unavailable,
+    }
+}
+
+#[derive(Debug)]
+pub struct IpcState {
+    runtime: Runtime,
+    context: Context,
+    view_id: u64,
+    revision: u64,
+    snapshot: Snapshot,
+}
+
+impl Default for IpcState {
+    fn default() -> Self {
+        Self::new(Runtime::default())
+    }
+}
+
+impl IpcState {
+    fn new(runtime: Runtime) -> Self {
+        let context = Context::of(runtime.console());
+        let snapshot = project(runtime.console(), context, 1, 0);
+        Self {
+            runtime,
+            context,
+            view_id: 1,
+            revision: 0,
+            snapshot,
+        }
+    }
+
+    pub fn snapshot(&self) -> Snapshot {
+        self.snapshot.clone()
+    }
+
+    pub fn dispatch(&mut self, request: Request) -> (Snapshot, ConsoleEffect) {
+        let no_game_tick = |_: &mut ConsoleState| ConsoleEffect::None;
+        let effect = match request {
+            Request::KeyDown { key, view_id } if view_id == self.snapshot.view_id => {
+                self.runtime.handle_key(key, no_game_tick)
+            }
+            Request::KeyUp { key: _, view_id } if view_id == self.snapshot.view_id => {
+                self.runtime.advance(no_game_tick)
+            }
+            Request::Advance {
+                session_id,
+                view_id,
+            } if view_id == self.snapshot.view_id
+                && self
+                    .snapshot
+                    .session
+                    .as_ref()
+                    .is_some_and(|s| s.session_id == session_id) =>
+            {
+                self.runtime.advance(no_game_tick)
+            }
+            Request::WindowState {
+                focused,
+                visible,
+                layout_usable,
+            } => {
+                self.runtime.set_window_state(WindowState {
+                    focused,
+                    visible,
+                    layout_usable,
+                });
+                ConsoleEffect::None
+            }
+            Request::SuspendInput {} => {
+                self.runtime.suspend_input();
+                ConsoleEffect::None
+            }
+            _ => ConsoleEffect::None,
+        };
+        // Storage is introduced in phase 3. Never report a successful write without it.
+        if let ConsoleEffect::SaveScore { session_id, .. } = effect {
+            self.runtime.record_result(session_id, false);
+        }
+        self.refresh();
+        (self.snapshot(), effect)
+    }
+
+    fn refresh(&mut self) {
+        let context = Context::of(self.runtime.console());
+        if context != self.context {
+            self.view_id = self.view_id.saturating_add(1);
+            self.context = context;
+        }
+        let candidate = project(self.runtime.console(), context, self.view_id, self.revision);
+        if candidate != self.snapshot {
+            self.revision = self.revision.saturating_add(1);
+            self.snapshot = project(self.runtime.console(), context, self.view_id, self.revision);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{IpcState, Request, Screen};
+    use crate::game::GameId;
+    use crate::input::Key;
+    use crate::runtime::Runtime;
+
+    fn state() -> IpcState {
+        IpcState::new(Runtime::with_test_games(&[GameId::Snake, GameId::Tank]))
+    }
+
+    fn key(state: &mut IpcState, key: Key) {
+        let view_id = state.snapshot.view_id.clone();
+        state.dispatch(Request::KeyDown { key, view_id });
+    }
+
+    #[test]
+    fn stale_views_cannot_navigate_or_create_sessions() {
+        let mut state = state();
+        let menu = state.snapshot();
+        key(&mut state, Key::Down);
+        assert_eq!(state.snapshot.view_id, menu.view_id);
+        assert_ne!(state.snapshot.revision, menu.revision);
+        key(&mut state, Key::Enter);
+        assert_eq!(state.snapshot.screen, Screen::DifficultySelect);
+        assert!(state.snapshot.session.is_none());
+        let selector = state.snapshot();
+        state.dispatch(Request::KeyDown {
+            key: Key::Enter,
+            view_id: menu.view_id,
+        });
+        assert_eq!(state.snapshot, selector);
+        key(&mut state, Key::Enter);
+        assert_eq!(state.snapshot.screen, Screen::Game);
+        assert!(state.snapshot.session.is_some());
+        assert_ne!(state.snapshot.view_id, selector.view_id);
+        state.dispatch(Request::KeyDown {
+            key: Key::Escape,
+            view_id: selector.view_id,
+        });
+        assert_eq!(state.snapshot.screen, Screen::Game);
+    }
+
+    #[test]
+    fn stale_session_and_view_do_not_advance_or_pause() {
+        let mut state = state();
+        key(&mut state, Key::Enter);
+        key(&mut state, Key::Enter);
+        assert!(state.runtime.start_game());
+        state.refresh();
+        let running = state.snapshot();
+        state.dispatch(Request::Advance {
+            session_id: "wrong".into(),
+            view_id: running.view_id.clone(),
+        });
+        state.dispatch(Request::Advance {
+            session_id: running.session.as_ref().unwrap().session_id.clone(),
+            view_id: "wrong".into(),
+        });
+        state.dispatch(Request::KeyDown {
+            key: Key::Pause,
+            view_id: "wrong".into(),
+        });
+        assert_eq!(state.snapshot, running);
+        key(&mut state, Key::Pause);
+        assert_ne!(state.snapshot.view_id, running.view_id);
+    }
+
+    #[test]
+    fn requests_reject_scores_durations_and_unknown_keys() {
+        for json in [
+            r#"{"kind":"key_down","key":"enter","viewId":"1","score":999}"#,
+            r#"{"kind":"advance","sessionId":"1","viewId":"1","duration":800}"#,
+            r#"{"kind":"key_down","key":"unknown","viewId":"1"}"#,
+            r#"{"kind":"suspend_input","score":999}"#,
+        ] {
+            assert!(serde_json::from_str::<Request>(json).is_err());
+        }
+        assert!(
+            serde_json::from_str::<Request>(
+                r#"{"kind":"window_state","focused":true,"visible":true,"layoutUsable":false}"#
+            )
+            .is_ok()
+        );
+    }
+
+    #[test]
+    fn suspension_invalidates_running_view_and_never_resumes_automatically() {
+        let mut state = state();
+        key(&mut state, Key::Enter);
+        key(&mut state, Key::Enter);
+        assert!(state.runtime.start_game());
+        state.refresh();
+        let running = state.snapshot();
+        state.dispatch(Request::SuspendInput {});
+        assert_ne!(state.snapshot.view_id, running.view_id);
+        let paused = state.snapshot();
+        state.dispatch(Request::KeyDown {
+            key: Key::Pause,
+            view_id: running.view_id,
+        });
+        assert_eq!(state.snapshot, paused);
+        state.dispatch(Request::WindowState {
+            focused: true,
+            visible: true,
+            layout_usable: true,
+        });
+        assert_eq!(state.snapshot, paused);
+    }
+}
