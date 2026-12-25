@@ -123,4 +123,4 @@ pub(crate) fn test_store() -> scores::ScoreStore {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

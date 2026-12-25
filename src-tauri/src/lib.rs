@@ -44,17 +44,19 @@ fn dispatch(
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
-        .manage(Mutex::new(ipc::IpcState::default()))
         .setup(|app| {
+            let mut state = ipc::IpcState::default();
             match app.path().app_data_dir() {
                 Ok(directory) => match storage::initialize(&directory) {
                     Ok(scores) => {
+                        state.load_records(&scores);
                         app.manage(scores);
                     }
                     Err(error) => eprintln!("Failed to initialize SQLite storage: {error}"),
                 },
                 Err(error) => eprintln!("Failed to resolve application data directory: {error}"),
             }
+            app.manage(Mutex::new(state));
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![get_snapshot, dispatch])

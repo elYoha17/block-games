@@ -1,4 +1,5 @@
-import type { Difficulty, RecordValue, Snapshot } from "../types";
+import type { Difficulty, Snapshot } from "../types";
+import { formatRecord } from "./record-format";
 
 const difficultyLabels: Record<Difficulty, string> = { easy: "Facile", normal: "Normal", hard: "Difficile" };
 
@@ -8,17 +9,9 @@ function element(id: string): HTMLElement {
   return result;
 }
 
-export function formatRecord(record: RecordValue): string {
-  switch (record.kind) {
-    case "known": return String(record.score).padStart(6, "0");
-    case "missing": return "—";
-    case "unavailable": return "Indisponible";
-  }
-}
-
 export function renderHud(snapshot: Snapshot): void {
   const session = snapshot.session;
-  const game = snapshot.catalog.find((entry) => entry.gameId === snapshot.selectedGame);
+  const game = snapshot.catalog.find((entry) => entry.gameId === (session?.gameId ?? snapshot.selectedGame));
   element("game-name").textContent = game?.label ?? "—";
   element("score").textContent = session ? String(session.score).padStart(6, "0") : "—";
   const record = session?.bestScore ?? (snapshot.selectedDifficulty
@@ -26,7 +19,8 @@ export function renderHud(snapshot: Snapshot): void {
     : game?.bestScore);
   const recordDifficulty = snapshot.screen === "menu" && record?.kind === "known" && game?.bestDifficulty
     ? game.difficulties.find(entry => entry.difficulty === game.bestDifficulty)?.label : null;
-  element("record").textContent = record ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : "Indisponible";
+  element("record").textContent = record && record.kind !== "unavailable"
+    ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : "Records indisponibles";
   const difficulty = session?.difficulty ?? snapshot.selectedDifficulty;
   element("difficulty-row").hidden = !difficulty;
   element("difficulty").textContent = difficulty ? difficultyLabels[difficulty] : "";

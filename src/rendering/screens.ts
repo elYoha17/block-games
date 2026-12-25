@@ -1,4 +1,5 @@
 import type { Snapshot } from "../types";
+import { formatRecord } from "./record-format";
 
 export function screenLines(snapshot: Snapshot): { title: string; lines: string[]; selected: number } {
   if (snapshot.dialog) {
@@ -10,7 +11,7 @@ export function screenLines(snapshot: Snapshot): { title: string; lines: string[
   }
   if (snapshot.screen === "difficulty_select") {
     const levels = snapshot.catalog.find(game => game.gameId === snapshot.selectedGame)?.difficulties ?? [];
-    return { title: "DIFFICULTÉ", lines: levels.map(level => level.label), selected: levels.findIndex(level => level.difficulty === snapshot.selectedDifficulty) };
+    return { title: "DIFFICULTÉ", lines: levels.map(level => `${level.label} · ${formatRecord(level.bestScore)}`), selected: levels.findIndex(level => level.difficulty === snapshot.selectedDifficulty) };
   }
   const session = snapshot.session;
   if (session?.phase === "finished") {

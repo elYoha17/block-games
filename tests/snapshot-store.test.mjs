@@ -43,6 +43,8 @@ test("invalid revisions are rejected without changing the current snapshot", () 
 test("snapshot validation rejects unknown categories and malformed session data", () => {
   const initial = snapshot("0", "1");
   assert.equal(isSnapshot(initial), true);
+  assert.equal(isSnapshot({ ...initial, storageStatus: "available" }), true);
+  assert.equal(isSnapshot({ ...initial, storageStatus: "unknown" }), false);
   const session = {
     sessionId: "1", gameId: "snake", difficulty: "normal", phase: "running",
     outcome: null, score: 0, activeTicks: "0", bestScore: { kind: "unavailable" },

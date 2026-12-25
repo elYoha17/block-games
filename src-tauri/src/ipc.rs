@@ -13,6 +13,9 @@ use crate::input::Key;
 use crate::runtime::Runtime;
 use crate::storage::scores::ScoreStore;
 
+mod records;
+use records::RecordCache;
+
 #[derive(Debug, Deserialize)]
 #[serde(
     tag = "kind",
@@ -200,6 +203,7 @@ pub struct DialogSnapshot {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum StorageStatus {
+    Available,
     Unavailable,
 }
 
@@ -248,7 +252,7 @@ impl Context {
     }
 }
 
-fn catalog_entry(game: GameId) -> CatalogEntry {
+fn catalog_entry(game: GameId, records: &RecordCache) -> CatalogEntry {
     let label = match game {
         GameId::Snake => "SNAKE",
         GameId::Tank => "TANK",
@@ -263,15 +267,16 @@ fn catalog_entry(game: GameId) -> CatalogEntry {
     .map(|(difficulty, label)| DifficultyEntry {
         difficulty,
         label,
-        best_score: RecordValue::Unavailable,
+        best_score: records.value(game, difficulty),
     })
     .collect();
+    let (best_score, best_difficulty) = records.best(game);
     CatalogEntry {
         game_id: game,
         label,
         difficulties,
-        best_score: RecordValue::Unavailable,
-        best_difficulty: None,
+        best_score,
+        best_difficulty,
     }
 }
 
@@ -301,7 +306,13 @@ fn project_snake(snake: &Snake) -> Vec<RenderCell> {
     cells
 }
 
-fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64) -> Snapshot {
+fn project(
+    console: &ConsoleState,
+    records: &RecordCache,
+    context: Context,
+    view_id: u64,
+    revision: u64,
+) -> Snapshot {
     let selected_difficulty = if context.screen == Screen::DifficultySelect {
         match console.navigation().view() {
             NavigationView::Difficulty { selected } => Some(selected),
@@ -331,7 +342,7 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
             outcome,
             score: session.score().value(),
             active_ticks: session.active_ticks().to_string(),
-            best_score: RecordValue::Unavailable,
+            best_score: records.value(session.game(), session.difficulty()),
             score_storage_status,
             cells: session.snake().map_or_else(Vec::new, project_snake),
             hud: session.snake().map(|_| Hud::Snake),
@@ -360,7 +371,7 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
             .games()
             .iter()
             .copied()
-            .map(catalog_entry)
+            .map(|game| catalog_entry(game, records))
             .collect(),
         grid: Some(GridSize {
             width: GRID_WIDTH,
@@ -368,13 +379,14 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
         }),
         session,
         dialog,
-        storage_status: StorageStatus::Unavailable,
+        storage_status: records.status(),
     }
 }
 
 #[derive(Debug)]
 pub struct IpcState {
     runtime: Runtime,
+    records: RecordCache,
     held_keys: HashMap<Key, String>,
     context: Context,
     view_id: u64,
@@ -391,9 +403,11 @@ impl Default for IpcState {
 impl IpcState {
     fn new(runtime: Runtime) -> Self {
         let context = Context::of(runtime.console());
-        let snapshot = project(runtime.console(), context, 1, 0);
+        let records = RecordCache::default();
+        let snapshot = project(runtime.console(), &records, context, 1, 0);
         Self {
             runtime,
+            records,
             held_keys: HashMap::new(),
             context,
             view_id: 1,
@@ -404,6 +418,11 @@ impl IpcState {
 
     pub fn snapshot(&self) -> Snapshot {
         self.snapshot.clone()
+    }
+
+    pub(crate) fn load_records(&mut self, scores: &ScoreStore) {
+        self.records = RecordCache::load(scores);
+        self.refresh();
     }
 
     pub fn is_key_held(&self, key: Key) -> bool {
@@ -498,7 +517,10 @@ impl IpcState {
         }
         let saved = match scores {
             Some(store) => match store.save_if_higher(game, difficulty, score) {
-                Ok(_) => true,
+                Ok(result) => {
+                    self.records.update(game, difficulty, result.best);
+                    true
+                }
                 Err(error) => {
                     eprintln!("Failed to save score for session {session_id}: {error}");
                     false
@@ -521,16 +543,31 @@ impl IpcState {
             self.view_id = self.view_id.saturating_add(1);
             self.context = context;
         }
-        let candidate = project(self.runtime.console(), context, self.view_id, self.revision);
+        let candidate = project(
+            self.runtime.console(),
+            &self.records,
+            context,
+            self.view_id,
+            self.revision,
+        );
         if candidate != self.snapshot {
             self.revision = self.revision.saturating_add(1);
-            self.snapshot = project(self.runtime.console(), context, self.view_id, self.revision);
+            self.snapshot = project(
+                self.runtime.console(),
+                &self.records,
+                context,
+                self.view_id,
+                self.revision,
+            );
         }
     }
 }
 
 #[cfg(test)]
 mod score_tests;
+
+#[cfg(test)]
+mod record_tests;
 
 #[cfg(test)]
 mod tests {
@@ -567,7 +604,15 @@ mod tests {
         let mut console = ConsoleState::default();
         console.handle_key(Key::Enter);
         console.handle_key(Key::Enter);
-        let snapshot = |console: &ConsoleState| project(console, Context::of(console), 1, 0);
+        let snapshot = |console: &ConsoleState| {
+            project(
+                console,
+                &super::RecordCache::default(),
+                Context::of(console),
+                1,
+                0,
+            )
+        };
         let waiting = snapshot(&console).session.unwrap();
         assert_eq!(waiting.phase, PhaseName::Waiting);
         assert_eq!(waiting.hud, Some(Hud::Snake));

@@ -73,6 +73,6 @@ export function isSnapshot(value: unknown): value is Snapshot {
     && isSession(value.session)
     && (dialog === null || (isObject(dialog) && oneOf(dialog.kind, ["exit_application", "abandon", "discard_unsaved"])
       && oneOf(dialog.choice, ["no", "yes"])))
-    && value.storageStatus === "unavailable";
+    && oneOf(value.storageStatus, ["available", "unavailable"]);
 }
 

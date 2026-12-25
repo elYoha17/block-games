@@ -1,12 +1,9 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
+import { loadTypeScript } from "./load-typescript.mjs";
 
-const source = await readFile(new URL("../src/rendering/screens.ts", import.meta.url), "utf8");
-const { outputText } = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext } });
-const { screenLines } = await import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
-const levels = ["easy", "normal", "hard"].map((difficulty, i) => ({ difficulty, label: ["FACILE", "NORMAL", "DIFFICILE"][i] }));
+const { screenLines } = await loadTypeScript("../src/rendering/screens.ts");
+const levels = ["easy", "normal", "hard"].map((difficulty, i) => ({ difficulty, label: ["FACILE", "NORMAL", "DIFFICILE"][i], bestScore: { kind: "missing" } }));
 const catalog = ["snake", "tank"].map(gameId => ({ gameId, label: gameId.toUpperCase(), difficulties: levels }));
 
 test("C04: menu displays the selected game and handles an empty catalog", () => {
@@ -16,9 +13,20 @@ test("C04: menu displays the selected game and handles an empty catalog", () => 
 
 test("C05: difficulty and return display the selection supplied by Rust", () => {
   const state = { screen: "difficulty_select", catalog, selectedGame: "tank", selectedDifficulty: "normal" };
-  assert.deepEqual(screenLines(state), { title: "DIFFICULTÉ", lines: ["FACILE", "NORMAL", "DIFFICILE"], selected: 1 });
+  assert.deepEqual(screenLines(state), { title: "DIFFICULTÉ", lines: ["FACILE · —", "NORMAL · —", "DIFFICILE · —"], selected: 1 });
   assert.equal(screenLines({ ...state, selectedDifficulty: "hard" }).selected, 2);
   assert.equal(screenLines({ ...state, screen: "menu" }).selected, 1);
+});
+
+test("C06: each difficulty displays its own record, including zero and unavailable", () => {
+  const difficulties = levels.map((level, index) => ({
+    ...level, bestScore: [{ kind: "known", score: 0 }, { kind: "missing" }, { kind: "unavailable" }][index],
+  }));
+  const state = { screen: "difficulty_select", selectedGame: "snake", selectedDifficulty: "normal",
+    catalog: [{ gameId: "snake", difficulties }] };
+  assert.deepEqual(screenLines(state), {
+    title: "DIFFICULTÉ", lines: ["FACILE · 000000", "NORMAL · —", "DIFFICILE · Indisponible"], selected: 1,
+  });
 });
 
 test("dialogs display the current choice over the underlying screen", () => {

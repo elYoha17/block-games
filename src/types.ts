@@ -67,5 +67,5 @@ export interface Snapshot {
     kind: "exit_application" | "abandon" | "discard_unsaved";
     choice: "no" | "yes";
   } | null;
-  storageStatus: "unavailable";
+  storageStatus: "available" | "unavailable";
 }

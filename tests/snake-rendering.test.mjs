@@ -1,15 +1,6 @@
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import test from "node:test";
-import ts from "typescript";
-
-async function loadModule(path) {
-  const source = await readFile(new URL(path, import.meta.url), "utf8");
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: { target: ts.ScriptTarget.ES2020, module: ts.ModuleKind.ESNext },
-  });
-  return import(`data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`);
-}
+import { loadTypeScript as loadModule } from "./load-typescript.mjs";
 
 const { renderHud } = await loadModule("../src/rendering/hud.ts");
 const { renderScreen } = await loadModule("../src/rendering/screens.ts");
@@ -70,6 +61,46 @@ test("HUD displays each selected difficulty without technical cadence", () => {
     }
     renderHud({ ...base, screen: "menu", selectedDifficulty: null });
     assert.equal(elements.get("difficulty-row").hidden, true);
+  } finally {
+    delete globalThis.document;
+  }
+});
+
+test("records follow the selected game, difficulty and active session", () => {
+  const elements = new Map();
+  globalThis.document = {
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, { hidden: false, textContent: "", replaceChildren() {} });
+      return elements.get(id);
+    },
+    createElement() { return { textContent: "" }; },
+  };
+  try {
+    const catalog = [
+      { gameId: "snake", label: "SNAKE", bestScore: { kind: "known", score: 100 }, bestDifficulty: "hard",
+        difficulties: [
+          { difficulty: "easy", label: "FACILE", bestScore: { kind: "known", score: 0 } },
+          { difficulty: "normal", label: "NORMAL", bestScore: { kind: "missing" } },
+          { difficulty: "hard", label: "DIFFICILE", bestScore: { kind: "known", score: 100 } },
+        ] },
+      { gameId: "tank", label: "TANK", bestScore: { kind: "unavailable" }, bestDifficulty: null, difficulties: [] },
+    ];
+    const base = { screen: "menu", selectedGame: "snake", selectedDifficulty: null, catalog, session: null };
+    renderHud(base);
+    assert.equal(elements.get("record").textContent, "000100 · DIFFICILE");
+    renderHud({ ...base, selectedGame: "tank" });
+    assert.equal(elements.get("record").textContent, "Records indisponibles");
+    for (const [difficulty, expected] of [["easy", "000000"], ["normal", "—"], ["hard", "000100"]]) {
+      renderHud({ ...base, screen: "difficulty_select", selectedDifficulty: difficulty });
+      assert.equal(elements.get("record").textContent, expected);
+      renderHud({ ...base, screen: "game", selectedGame: "tank", session: {
+        gameId: "snake", difficulty, score: 7, phase: "running",
+        bestScore: catalog[0].difficulties.find(level => level.difficulty === difficulty).bestScore,
+      } });
+      assert.equal(elements.get("game-name").textContent, "SNAKE");
+      assert.equal(elements.get("score").textContent, "000007");
+      assert.equal(elements.get("record").textContent, expected);
+    }
   } finally {
     delete globalThis.document;
   }

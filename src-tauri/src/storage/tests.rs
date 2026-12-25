@@ -8,10 +8,10 @@ use super::{
 };
 use rusqlite::Connection;
 
-pub(super) struct TestDirectory(pub(super) PathBuf);
+pub(crate) struct TestDirectory(pub(crate) PathBuf);
 
 impl TestDirectory {
-    pub(super) fn new() -> Self {
+    pub(crate) fn new() -> Self {
         static NEXT_ID: AtomicU64 = AtomicU64::new(0);
         loop {
             let path = std::env::temp_dir().join(format!(

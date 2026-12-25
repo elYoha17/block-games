@@ -8,7 +8,7 @@
     "dev": "vite",
     "build": "tsc && vite build",
     "test:ipc": "node --test tests/snapshot-store.test.mjs",
-    "test:render": "node --test tests/layout.test.mjs",
+    "test:render": "node --test tests/layout.test.mjs tests/screens.test.mjs tests/snake-rendering.test.mjs",
     "test:splash": "node --test tests/splash.test.mjs",
     "test:input": "node --test tests/input.test.mjs",
     "preview": "vite preview",
