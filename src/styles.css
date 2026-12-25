@@ -14,7 +14,7 @@ body {
 }
 
 .welcome {
-  width: min(20rem, 80vw);
+  width: min(20rem, 80vw, 70vh);
   text-align: center;
 }
 

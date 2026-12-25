@@ -25,8 +25,10 @@ mod tests {
         assert_eq!(window["minWidth"], 520);
         assert_eq!(window["minHeight"], 640);
         assert_eq!(window["resizable"], true);
-        assert!(window["width"].as_u64() >= window["minWidth"].as_u64());
-        assert!(window["height"].as_u64() >= window["minHeight"].as_u64());
+        assert_eq!(window["decorations"], true);
+        assert_eq!(window["maximized"], true);
+        assert_eq!(window["width"], 560);
+        assert_eq!(window["height"], 680);
     }
 
     #[test]
