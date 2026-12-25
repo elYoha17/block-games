@@ -10,7 +10,7 @@ pub use session::{RecordStatus, Session};
 pub use state::{ConsoleEffect, ConsoleState, WindowState};
 
 const GAME_ORDER: [GameId; 3] = [GameId::Snake, GameId::Tank, GameId::Blockfall];
-const INSTALLED_GAMES: &[GameId] = &[];
+const INSTALLED_GAMES: &[GameId] = &[GameId::Snake];
 const DIFFICULTIES: [Difficulty; 3] = [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -170,7 +170,7 @@ mod tests {
 
     #[test]
     fn empty_catalog_ignores_selection_and_keeps_exit_available() {
-        let mut nav = Navigation::default();
+        let mut nav = navigation(&[]);
         assert!(nav.catalog().games().is_empty());
         for key in [Key::Up, Key::Down, Key::Enter, Key::Space] {
             assert_eq!(nav.handle_key(key), NavigationEffect::None);

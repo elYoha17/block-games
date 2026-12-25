@@ -90,6 +90,11 @@ export class GridRenderer {
     if (cell.kind === "snake_head" || cell.kind === "player_tank" || cell.kind === "enemy_tank") {
       const mark = Math.max(2, Math.floor(size / 4));
       context.fillRect(x + Math.floor((size - mark) / 2), y + Math.floor((size - mark) / 2), mark, mark);
+    } else if (cell.kind === "food") {
+      const length = Math.max(4, Math.floor(size / 2));
+      const center = Math.floor(size / 2);
+      context.fillRect(x + center - 1, y + center - Math.floor(length / 2), 2, length);
+      context.fillRect(x + center - Math.floor(length / 2), y + center - 1, length, 2);
     } else if (cell.kind === "fixed_block") {
       context.fillRect(x + inset + 1, y + Math.floor(size / 2), size - 2 * inset - 2, 1);
     }

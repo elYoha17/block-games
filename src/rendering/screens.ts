@@ -12,13 +12,27 @@ export function screenLines(snapshot: Snapshot): { title: string; lines: string[
     const levels = snapshot.catalog.find(game => game.gameId === snapshot.selectedGame)?.difficulties ?? [];
     return { title: "DIFFICULTÉ", lines: levels.map(level => level.label), selected: levels.findIndex(level => level.difficulty === snapshot.selectedDifficulty) };
   }
-  const phases = { waiting: "Prêt à jouer", running: "", paused: "En pause", finished: "Partie terminée" };
-  return { title: snapshot.session ? phases[snapshot.session.phase] : "", lines: [], selected: -1 };
+  const session = snapshot.session;
+  if (session?.phase === "finished") {
+    const title = session.outcome === "won" ? "Victoire" : "Défaite";
+    const storage = {
+      idle: "", pending: "Enregistrement en cours", saved: "Enregistrement effectué",
+      failed: "Enregistrement du record impossible",
+    }[session.scoreStorageStatus];
+    const lines = [`Score final · ${String(session.score).padStart(6, "0")}`];
+    if (storage) lines.push(storage);
+    return { title, lines, selected: -1 };
+  }
+  const title = session?.phase === "waiting" ? "Prêt à jouer" : session?.phase === "paused" ? "En pause" : "";
+  return { title, lines: [], selected: -1 };
 }
 
 export function renderScreen(snapshot: Snapshot): void {
-  const container = document.getElementById("screen-content");
-  if (!container) return;
+  const menu = document.getElementById("screen-content");
+  const game = document.getElementById("game-status");
+  if (!menu || !game) return;
+  const container = snapshot.screen === "game" ? game : menu;
+  (container === game ? menu : game).hidden = true;
   const { title, lines, selected } = screenLines(snapshot);
   container.hidden = !title;
   const content = JSON.stringify([title, lines, selected]);

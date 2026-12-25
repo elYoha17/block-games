@@ -120,6 +120,14 @@ body {
 .screen-content h2 { font-size: 16px; margin: 0 0 12px; }
 .screen-content p { margin: 4px 0; padding: 4px; font-size: 14px; }
 .screen-content .selected { color: var(--accent); outline: 1px solid var(--accent); }
+.game-status {
+  margin-top: 20px;
+  border-top: 1px solid var(--frame);
+  padding-top: 12px;
+  overflow-wrap: anywhere;
+}
+.game-status h2 { font-size: 16px; margin: 0 0 8px; }
+.game-status p { font-size: 14px; margin: 4px 0; }
 
 #board {
   display: block;

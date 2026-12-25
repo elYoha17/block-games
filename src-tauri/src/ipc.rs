@@ -6,6 +6,7 @@ use crate::console::{
     Choice, ConsoleEffect, ConsoleState, DialogKind, NavigationView, RecordStatus, WindowState,
 };
 use crate::game::{Difficulty, GameId, Outcome, Phase};
+use crate::games::snake::Snake;
 use crate::grid::{GRID_HEIGHT, GRID_WIDTH};
 use crate::input::Key;
 use crate::runtime::Runtime;
@@ -272,6 +273,32 @@ fn catalog_entry(game: GameId) -> CatalogEntry {
     }
 }
 
+fn project_snake(snake: &Snake) -> Vec<RenderCell> {
+    let mut cells: Vec<_> = snake
+        .body()
+        .iter()
+        .enumerate()
+        .map(|(index, position)| RenderCell {
+            x: position.x,
+            y: position.y,
+            kind: if index == 0 {
+                CellKind::SnakeHead
+            } else {
+                CellKind::SnakeBody
+            },
+        })
+        .collect();
+    if let Some(food) = snake.food() {
+        cells.push(RenderCell {
+            x: food.x,
+            y: food.y,
+            kind: CellKind::Food,
+        });
+    }
+    cells.sort_unstable_by_key(|cell| (cell.y, cell.x));
+    cells
+}
+
 fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64) -> Snapshot {
     let selected_difficulty = if context.screen == Screen::DifficultySelect {
         match console.navigation().view() {
@@ -304,8 +331,8 @@ fn project(console: &ConsoleState, context: Context, view_id: u64, revision: u64
             active_ticks: session.active_ticks().to_string(),
             best_score: RecordValue::Unavailable,
             score_storage_status,
-            cells: Vec::new(),
-            hud: None,
+            cells: session.snake().map_or_else(Vec::new, project_snake),
+            hud: session.snake().map(|_| Hud::Snake),
         }
     });
     let dialog = console.dialog().map(|dialog| DialogSnapshot {
@@ -461,8 +488,9 @@ impl IpcState {
 
 #[cfg(test)]
 mod tests {
-    use super::{IpcState, Request, Screen};
-    use crate::game::GameId;
+    use super::{CellKind, Context, Hud, IpcState, PhaseName, Request, Screen, project};
+    use crate::console::ConsoleState;
+    use crate::game::{GameId, Outcome};
     use crate::input::Key;
     use crate::runtime::Runtime;
 
@@ -477,6 +505,78 @@ mod tests {
             view_id: view_id.clone(),
         });
         state.dispatch(Request::KeyUp { key, view_id });
+    }
+
+    #[test]
+    fn production_catalog_exposes_only_snake() {
+        let snapshot = IpcState::default().snapshot();
+        assert_eq!(snapshot.selected_game, Some(GameId::Snake));
+        assert_eq!(snapshot.catalog.len(), 1);
+        assert_eq!(snapshot.catalog[0].game_id, GameId::Snake);
+        assert_eq!(snapshot.catalog[0].difficulties.len(), 3);
+    }
+
+    #[test]
+    fn snake_projection_tracks_positions_and_keeps_the_board_on_pause_and_finish() {
+        let mut console = ConsoleState::default();
+        console.handle_key(Key::Enter);
+        console.handle_key(Key::Enter);
+        let snapshot = |console: &ConsoleState| project(console, Context::of(console), 1, 0);
+        let waiting = snapshot(&console).session.unwrap();
+        assert_eq!(waiting.phase, PhaseName::Waiting);
+        assert_eq!(waiting.hud, Some(Hud::Snake));
+        assert_eq!(waiting.cells.len(), 4);
+        assert!(
+            waiting
+                .cells
+                .iter()
+                .any(|c| (c.x, c.y, c.kind) == (6, 12, CellKind::SnakeHead))
+        );
+        for x in [4, 5] {
+            assert!(
+                waiting
+                    .cells
+                    .iter()
+                    .any(|c| (c.x, c.y, c.kind) == (x, 12, CellKind::SnakeBody))
+            );
+        }
+        assert_eq!(
+            waiting
+                .cells
+                .iter()
+                .filter(|c| c.kind == CellKind::Food)
+                .count(),
+            1
+        );
+        assert!(
+            waiting
+                .cells
+                .windows(2)
+                .all(|pair| (pair[0].y, pair[0].x) < (pair[1].y, pair[1].x))
+        );
+
+        console.handle_key(Key::Right);
+        for _ in 0..6 {
+            console.advance_game_tick();
+        }
+        let running = snapshot(&console).session.unwrap();
+        assert!(
+            running
+                .cells
+                .iter()
+                .any(|c| (c.x, c.y, c.kind) == (7, 12, CellKind::SnakeHead))
+        );
+        console.handle_key(Key::Pause);
+        let paused = snapshot(&console).session.unwrap();
+        assert_eq!(paused.phase, PhaseName::Paused);
+        assert_eq!(paused.cells, running.cells);
+        console.handle_key(Key::Pause);
+        console.finish(Outcome::Lost);
+        let finished = snapshot(&console).session.unwrap();
+        assert_eq!(finished.phase, PhaseName::Finished);
+        assert_eq!(finished.outcome, Some(Outcome::Lost));
+        assert_eq!(finished.cells, running.cells);
+        assert_eq!(finished.score, console.session().unwrap().score().value());
     }
 
     #[test]

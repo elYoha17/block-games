@@ -25,3 +25,16 @@ test("dialogs display the current choice over the underlying screen", () => {
   assert.deepEqual(screenLines({ dialog: { kind: "exit_application", choice: "no" } }), { title: "Quitter l’application ?", lines: ["NON", "OUI"], selected: 0 });
   assert.equal(screenLines({ dialog: { kind: "abandon", choice: "yes" } }).selected, 1);
 });
+
+test("game screens display pause and the complete final score and outcome", () => {
+  const game = { screen: "game", session: { phase: "paused" } };
+  assert.equal(screenLines(game).title, "En pause");
+  assert.equal(screenLines({ ...game, session: { phase: "running" } }).title, "");
+  const finished = { phase: "finished", outcome: "won", score: 1234567, scoreStorageStatus: "failed" };
+  assert.deepEqual(screenLines({ ...game, session: finished }), {
+    title: "Victoire", lines: ["Score final · 1234567", "Enregistrement du record impossible"], selected: -1,
+  });
+  assert.deepEqual(screenLines({ ...game, session: { ...finished, outcome: "lost", score: 3, scoreStorageStatus: "saved" } }), {
+    title: "Défaite", lines: ["Score final · 000003", "Enregistrement effectué"], selected: -1,
+  });
+});

@@ -39,7 +39,7 @@ export function renderHud(snapshot: Snapshot): void {
   element("phase").textContent = session ? phases[session.phase] : snapshot.screen === "menu" ? "MENU" : "DIFFICULTÉ";
   const commands = element("commands");
   const labels = snapshot.dialog ? ["↑ ↓ ← → Choisir", "Entrée Valider", "Échap Annuler"] : session
-    ? session.phase === "finished" ? ["Entrée Rejouer", "Échap Menu"]
+    ? session.phase === "finished" ? ["Entrée / Espace Rejouer", "Échap Menu", ...(session.scoreStorageStatus === "failed" ? ["R Réessayer"] : [])]
       : session.phase === "paused" ? ["P Reprendre", "Échap Abandonner"]
       : session.phase === "running" ? ["↑ ↓ ← → Direction", "P Pause", "Échap Abandonner"]
       : ["↑ ↓ ← → Démarrer", "Échap Menu"]
