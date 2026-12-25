@@ -19,10 +19,8 @@ pub struct Snake {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum MovementResult {
     Moved,
-    FoodReached {
-        head: Position,
-        direction: Direction,
-    },
+    AteFood,
+    Won,
     Collision,
 }
 
@@ -77,9 +75,16 @@ impl Snake {
         self.score
     }
 
+    pub fn is_won(&self) -> bool {
+        self.body.len() == usize::from(GRID_WIDTH) * usize::from(GRID_HEIGHT)
+    }
+
     /// Called by the session when it is waiting for the first direction.
     pub fn start_direction(&mut self, direction: Direction) -> bool {
-        if direction == self.direction.opposite() || self.pending_direction.is_some() {
+        if self.is_won()
+            || direction == self.direction.opposite()
+            || self.pending_direction.is_some()
+        {
             return false;
         }
         self.pending_direction = Some(direction);
@@ -88,9 +93,10 @@ impl Snake {
 
     /// Accept at most one perpendicular turn per movement interval.
     pub fn queue_direction(&mut self, direction: Direction) -> bool {
-        if self
-            .pending_direction
-            .is_some_and(|pending| pending != self.direction)
+        if self.is_won()
+            || self
+                .pending_direction
+                .is_some_and(|pending| pending != self.direction)
             || direction == self.direction
             || direction == self.direction.opposite()
         {
@@ -102,16 +108,30 @@ impl Snake {
 
     /// Resolve a due movement. The session calls this only while running.
     pub fn advance_tick(&mut self) -> Option<MovementResult> {
+        self.advance_tick_with_rng(&mut rand::rng())
+    }
+
+    pub fn advance_tick_with_rng<R: Rng + ?Sized>(
+        &mut self,
+        rng: &mut R,
+    ) -> Option<MovementResult> {
+        if self.is_won() {
+            return None;
+        }
         self.elapsed_ticks += 1;
         if self.elapsed_ticks < self.movement_interval {
             return None;
         }
         self.elapsed_ticks = 0;
         let direction = self.pending_direction.take().unwrap_or(self.direction);
-        Some(self.resolve_movement(direction))
+        Some(self.resolve_movement(direction, rng))
     }
 
-    fn resolve_movement(&mut self, direction: Direction) -> MovementResult {
+    fn resolve_movement<R: Rng + ?Sized>(
+        &mut self,
+        direction: Direction,
+        rng: &mut R,
+    ) -> MovementResult {
         let head = self.body.front().expect("snake must have a head");
         let Some(next_head) = head.step(direction) else {
             return MovementResult::Collision;
@@ -133,17 +153,18 @@ impl Snake {
         {
             return MovementResult::Collision;
         }
-        if eating {
-            // Growth and scoring are committed together in the next step.
-            return MovementResult::FoodReached {
-                head: next_head,
-                direction,
-            };
-        }
-
         self.body.push_front(next_head);
-        self.body.pop_back();
         self.direction = direction;
+        if eating {
+            self.score.add(1);
+            self.food = None;
+            if self.is_won() {
+                return MovementResult::Won;
+            }
+            self.food = select_food(&self.body, rng);
+            return MovementResult::AteFood;
+        }
+        self.body.pop_back();
         MovementResult::Moved
     }
 }
@@ -175,7 +196,7 @@ fn select_food<R: Rng + ?Sized>(body: &VecDeque<Position>, rng: &mut R) -> Optio
 mod tests {
     use std::collections::VecDeque;
 
-    use rand::{SeedableRng, rngs::StdRng};
+    use rand::{Rng, SeedableRng, rngs::StdRng};
 
     use super::{
         Difficulty, Direction, GRID_HEIGHT, GRID_WIDTH, MovementResult, Position, Snake,
@@ -196,10 +217,31 @@ mod tests {
     }
 
     fn move_once(snake: &mut Snake) -> MovementResult {
+        move_once_with_rng(snake, &mut StdRng::seed_from_u64(2))
+    }
+
+    fn move_once_with_rng(snake: &mut Snake, rng: &mut StdRng) -> MovementResult {
         for _ in 1..snake.movement_interval {
-            assert_eq!(snake.advance_tick(), None);
+            assert_eq!(snake.advance_tick_with_rng(rng), None);
         }
-        snake.advance_tick().expect("movement must be due")
+        snake
+            .advance_tick_with_rng(rng)
+            .expect("movement must be due")
+    }
+
+    fn board_path() -> VecDeque<Position> {
+        let mut path = VecDeque::new();
+        for y in 0..GRID_HEIGHT as i16 {
+            for column in 0..GRID_WIDTH as i16 {
+                let x = if y % 2 == 0 {
+                    column
+                } else {
+                    GRID_WIDTH as i16 - 1 - column
+                };
+                path.push_back(position(x, y));
+            }
+        }
+        path
     }
 
     #[test]
@@ -295,25 +337,67 @@ mod tests {
     }
 
     #[test]
-    fn food_reached_leaves_growth_and_scoring_uncommitted() {
+    fn s05_eating_grows_scores_and_selects_free_food() {
         let mut snake = snake_with_body(
             &[position(6, 12), position(5, 12), position(4, 12)],
             Direction::Right,
         );
         snake.food = Some(position(6, 11));
         let initial = snake.clone();
+        let mut rng = StdRng::seed_from_u64(42);
         assert!(snake.queue_direction(Direction::Up));
         assert_eq!(
-            move_once(&mut snake),
-            MovementResult::FoodReached {
-                head: position(6, 11),
-                direction: Direction::Up
-            }
+            move_once_with_rng(&mut snake, &mut rng),
+            MovementResult::AteFood
         );
-        assert_eq!(snake.body, initial.body);
-        assert_eq!(snake.direction, initial.direction);
-        assert_eq!(snake.food, initial.food);
-        assert_eq!(snake.score, initial.score);
+        assert_eq!(snake.body.front(), Some(&position(6, 11)));
+        assert_eq!(snake.body.back(), initial.body.back());
+        assert_eq!(snake.body.len(), initial.body.len() + 1);
+        assert_eq!(snake.score.value(), initial.score.value() + 1);
+        assert_eq!(snake.direction, Direction::Up);
+        let food = snake.food.expect("food must be regenerated");
+        assert!(!snake.body.contains(&food));
+        assert!((0..GRID_WIDTH as i16).contains(&food.x));
+        assert!((0..GRID_HEIGHT as i16).contains(&food.y));
+
+        let mut repeated = initial;
+        assert!(repeated.queue_direction(Direction::Up));
+        assert_eq!(
+            move_once_with_rng(&mut repeated, &mut StdRng::seed_from_u64(42)),
+            MovementResult::AteFood
+        );
+        assert_eq!(snake, repeated);
+    }
+
+    #[test]
+    fn s11_last_food_wins_without_regenerating_food() {
+        let mut path = board_path();
+        let last_food = path.pop_back().expect("board must have cells");
+        let body: Vec<_> = path.into_iter().rev().collect();
+        let mut snake = snake_with_body(&body, Direction::Left);
+        snake.food = Some(last_food);
+        assert_eq!(snake.body.len(), 287);
+        assert_eq!(snake.score.value(), 284);
+        let mut rng = StdRng::seed_from_u64(42);
+        let mut untouched_rng = rng.clone();
+        assert_eq!(
+            move_once_with_rng(&mut snake, &mut rng),
+            MovementResult::Won
+        );
+        assert_eq!(snake.body.front(), Some(&last_food));
+        assert_eq!(snake.body.len(), 288);
+        assert_eq!(snake.score.value(), 285);
+        assert_eq!(snake.food, None);
+        assert!(snake.is_won());
+        assert_eq!(rng.random::<u64>(), untouched_rng.random::<u64>());
+
+        let won = snake.clone();
+        assert!(!snake.queue_direction(Direction::Up));
+        assert!(!snake.start_direction(Direction::Up));
+        for _ in 0..10 {
+            assert_eq!(snake.advance_tick_with_rng(&mut rng), None);
+        }
+        assert_eq!(snake, won);
     }
 
     #[test]
@@ -425,17 +509,7 @@ mod tests {
 
     #[test]
     fn s13_selects_the_only_free_cell_without_retrying() {
-        let mut body = VecDeque::new();
-        for y in 0..GRID_HEIGHT as i16 {
-            for column in 0..GRID_WIDTH as i16 {
-                let x = if y % 2 == 0 {
-                    column
-                } else {
-                    GRID_WIDTH as i16 - 1 - column
-                };
-                body.push_back(Position { x, y });
-            }
-        }
+        let mut body = board_path();
         let free = body.pop_back().unwrap();
         let mut rng = StdRng::seed_from_u64(7);
         assert_eq!(select_food(&body, &mut rng), Some(free));
