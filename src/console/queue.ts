@@ -26,6 +26,10 @@ export class RequestQueue {
 
   enqueue(request: Request): void {
     if (this.stopped || !this.applicable(request)) return;
+    if (request.kind === "window_state" && (!request.focused || !request.visible || !request.layoutUsable)) {
+      // The server clears held keys on suspension. Discard unsent gameplay input.
+      this.pending.length = 0;
+    }
     if (request.kind === "advance" &&
       [this.inFlight, ...this.pending].some((item) => item?.kind === "advance")) return;
     if (this.pending.length >= MAX_PENDING_REQUESTS) {

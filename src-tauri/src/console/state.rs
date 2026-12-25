@@ -1,6 +1,7 @@
 use super::dialog::{DialogAction, DialogKind, ExitAction};
 use super::{Dialog, Navigation, NavigationEffect, RecordStatus, Session};
 use crate::game::{Difficulty, GameId, Outcome, Phase};
+use crate::games::snake::MovementResult;
 use crate::input::Key;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -98,6 +99,18 @@ impl ConsoleState {
         false
     }
 
+    pub(crate) fn advance_game_tick(&mut self) -> ConsoleEffect {
+        if !self.can_advance() {
+            return ConsoleEffect::None;
+        }
+        let result = self.session.as_mut().and_then(Session::advance_game_tick);
+        match result {
+            Some(MovementResult::Collision) => self.finish(Outcome::Lost),
+            Some(MovementResult::Won) => self.finish(Outcome::Won),
+            _ => ConsoleEffect::None,
+        }
+    }
+
     pub fn set_window_state(&mut self, window: WindowState) {
         self.window = window;
         if !window.usable() {
@@ -123,7 +136,7 @@ impl ConsoleState {
         }
     }
 
-    // The game calls this after accepting its own start action.
+    #[cfg(test)]
     pub fn start_game(&mut self) -> bool {
         if !self.window.usable() || self.dialog.is_some() {
             return false;
@@ -137,6 +150,7 @@ impl ConsoleState {
         false
     }
 
+    #[cfg(test)]
     pub fn add_score(&mut self, points: u32) {
         if self.can_advance()
             && let Some(session) = &mut self.session
@@ -198,6 +212,14 @@ impl ConsoleState {
     }
 
     fn handle_session_key(&mut self, key: Key, phase: Phase) -> ConsoleEffect {
+        if let Some(direction) = key.direction() {
+            if self.window.usable()
+                && let Some(session) = &mut self.session
+            {
+                session.handle_direction(direction);
+            }
+            return ConsoleEffect::None;
+        }
         match (phase, key) {
             (Phase::Waiting, Key::Escape) => self.return_to_menu(),
             (Phase::Running, Key::Pause) => {
@@ -330,7 +352,7 @@ mod tests {
 
     #[test]
     fn waiting_and_running_accept_only_valid_transitions() {
-        let mut console = console(GameId::Snake);
+        let mut console = console(GameId::Tank);
         select_game(&mut console);
         assert!(!console.can_advance());
         assert!(console.start_game());
@@ -422,14 +444,13 @@ mod tests {
         select_game(&mut console);
         let id = console.session().unwrap().id();
         assert!(console.start_game());
-        console.add_score(42);
         assert_eq!(
             console.finish(Outcome::Won),
             ConsoleEffect::SaveScore {
                 session_id: id,
                 game: GameId::Snake,
                 difficulty: Difficulty::Hard,
-                score: 42,
+                score: 0,
             }
         );
         assert_eq!(console.finish(Outcome::Lost), ConsoleEffect::None);

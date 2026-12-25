@@ -79,6 +79,10 @@ impl Snake {
         self.body.len() == usize::from(GRID_WIDTH) * usize::from(GRID_HEIGHT)
     }
 
+    pub fn clear_pending_direction(&mut self) {
+        self.pending_direction = None;
+    }
+
     /// Called by the session when it is waiting for the first direction.
     pub fn start_direction(&mut self, direction: Direction) -> bool {
         if self.is_won()

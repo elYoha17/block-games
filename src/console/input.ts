@@ -28,6 +28,11 @@ export class KeyboardInput {
     this.pressed.clear();
   }
 
+  reset(): void {
+    this.pressed.clear();
+    this.blocked.clear();
+  }
+
   press(code: string, repeat: boolean): Request | null {
     const key = keyForCode(code);
     if (!key || !this.viewId || repeat || this.pressed.has(code) || this.blocked.has(code)) return null;

@@ -1,4 +1,6 @@
 use crate::game::{Difficulty, GameId, Phase, Score};
+use crate::games::snake::{MovementResult, Snake};
+use crate::grid::Direction;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RecordStatus {
@@ -14,6 +16,7 @@ pub struct Session {
     difficulty: Difficulty,
     phase: Phase,
     score: Score,
+    snake: Option<Snake>,
     active_ticks: u64,
     record_status: Option<RecordStatus>,
 }
@@ -26,6 +29,7 @@ impl Session {
             difficulty,
             phase: Phase::Waiting,
             score: Score::default(),
+            snake: (game == GameId::Snake).then(|| Snake::with_difficulty(difficulty)),
             active_ticks: 0,
             record_status: None,
         }
@@ -44,7 +48,10 @@ impl Session {
         self.phase
     }
     pub fn score(&self) -> Score {
-        self.score
+        self.snake.as_ref().map_or(self.score, Snake::score)
+    }
+    pub fn snake(&self) -> Option<&Snake> {
+        self.snake.as_ref()
     }
     pub fn active_ticks(&self) -> u64 {
         self.active_ticks
@@ -54,10 +61,35 @@ impl Session {
     }
 
     pub(super) fn set_phase(&mut self, phase: Phase) {
+        if phase == Phase::Paused
+            && let Some(snake) = &mut self.snake
+        {
+            snake.clear_pending_direction();
+        }
         self.phase = phase;
     }
 
+    pub(super) fn handle_direction(&mut self, direction: Direction) {
+        let Some(snake) = &mut self.snake else { return };
+        match self.phase {
+            Phase::Waiting if snake.start_direction(direction) => self.phase = Phase::Running,
+            Phase::Running => {
+                snake.queue_direction(direction);
+            }
+            _ => {}
+        }
+    }
+
+    pub(super) fn advance_game_tick(&mut self) -> Option<MovementResult> {
+        if self.phase != Phase::Running {
+            return None;
+        }
+        self.snake.as_mut().and_then(Snake::advance_tick)
+    }
+
+    #[cfg(test)]
     pub(super) fn add_score(&mut self, points: u32) {
+        assert!(self.snake.is_none());
         self.score.add(points);
     }
 

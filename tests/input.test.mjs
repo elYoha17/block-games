@@ -180,7 +180,12 @@ test("C17: holding Enter cannot confirm the selector, and mouse events do nothin
       addEventListener(name, fn) { handlers.set(name, fn); },
       removeEventListener(name) { handlers.delete(name); },
     };
-    globalThis.document = { documentElement: { classList: { contains: () => false } } };
+    globalThis.document = {
+      documentElement: { classList: { contains: () => false } },
+      hasFocus: () => true, visibilityState: "visible",
+      addEventListener(name, fn) { handlers.set(name, fn); },
+      removeEventListener(name) { handlers.delete(name); },
+    };
     const controller = new ConsoleController(client, assert.fail);
     controller.start(current);
     const event = (repeat = false) => ({ code: "Enter", repeat, preventDefault() {} });
@@ -203,4 +208,78 @@ test("C17: holding Enter cannot confirm the selector, and mouse events do nothin
   } finally {
     Object.assign(globalThis, original);
   }
+});
+
+test("C10: focus loss clears held input and does not resume automatically", async () => {
+  const original = { window: globalThis.window, document: globalThis.document };
+  const handlers = new Map();
+  const sent = [];
+  let focused = true;
+  let current = snapshot();
+  const client = {
+    subscribe() { return () => {}; },
+    async dispatch(request) { sent.push(request); return current; },
+  };
+  try {
+    globalThis.window = {
+      addEventListener(name, fn) { handlers.set(name, fn); },
+      removeEventListener(name) { handlers.delete(name); },
+    };
+    globalThis.document = {
+      documentElement: { classList: { contains: () => false } },
+      hasFocus: () => focused, visibilityState: "visible",
+      addEventListener(name, fn) { handlers.set(name, fn); },
+      removeEventListener(name) { handlers.delete(name); },
+    };
+    const controller = new ConsoleController(client, assert.fail);
+    controller.start(current);
+    await flush();
+    const arrow = (repeat = false) => ({ code: "ArrowUp", repeat, preventDefault() {} });
+    handlers.get("keydown")(arrow());
+    await flush();
+    focused = false;
+    handlers.get("blur")();
+    await flush();
+    assert.deepEqual(sent.at(-1), { kind: "window_state", focused: false, visible: true, layoutUsable: true });
+    const before = sent.length;
+    handlers.get("keydown")(arrow());
+    handlers.get("keyup")(arrow());
+    await flush();
+    assert.equal(sent.length, before);
+    focused = true;
+    handlers.get("focus")();
+    await flush();
+    assert.deepEqual(sent.at(-1), { kind: "window_state", focused: true, visible: true, layoutUsable: true });
+    handlers.get("keydown")(arrow(true));
+    handlers.get("keydown")(arrow());
+    await flush();
+    assert.equal(sent.at(-1).kind, "key_down");
+    controller.stop();
+    assert.equal(handlers.size, 0);
+  } finally {
+    Object.assign(globalThis, original);
+  }
+});
+
+test("focus loss discards queued gameplay input before suspension", async () => {
+  const sent = [];
+  const completions = [];
+  const queue = new RequestQueue((request) => {
+    sent.push(request);
+    return new Promise((resolve) => completions.push(resolve));
+  }, assert.fail);
+  queue.setSnapshot(snapshot("1", "running"));
+  queue.enqueue(advance());
+  queue.enqueue(down("1", "up"));
+  queue.enqueue({ kind: "window_state", focused: false, visible: true, layoutUsable: true });
+  queue.enqueue({ kind: "window_state", focused: true, visible: true, layoutUsable: true });
+  completions.shift()();
+  await flush();
+  assert.equal(sent[1].focused, false);
+  completions.shift()();
+  await flush();
+  assert.equal(sent[2].focused, true);
+  completions.shift()();
+  await flush();
+  assert.equal(sent.length, 3);
 });

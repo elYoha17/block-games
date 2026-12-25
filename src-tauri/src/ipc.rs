@@ -382,19 +382,19 @@ impl IpcState {
     }
 
     pub fn dispatch(&mut self, request: Request) -> (Snapshot, ConsoleEffect) {
-        let no_game_tick = |_: &mut ConsoleState| ConsoleEffect::None;
+        let game_tick = ConsoleState::advance_game_tick;
         let effect = match request {
             Request::KeyDown { key, view_id }
                 if view_id == self.snapshot.view_id && !self.held_keys.contains_key(&key) =>
             {
-                let effect = self.runtime.handle_key(key, no_game_tick);
+                let effect = self.runtime.handle_key(key, game_tick);
                 self.held_keys.insert(key, view_id);
                 effect
             }
             Request::KeyUp { key, view_id } if self.held_keys.get(&key) == Some(&view_id) => {
                 let was_current = self.is_key_held(key);
                 let effect = if was_current {
-                    self.runtime.advance(no_game_tick)
+                    self.runtime.advance(game_tick)
                 } else {
                     ConsoleEffect::None
                 };
@@ -412,7 +412,7 @@ impl IpcState {
                     .as_ref()
                     .is_some_and(|s| s.session_id == session_id) =>
             {
-                self.runtime.advance(no_game_tick)
+                self.runtime.advance(game_tick)
             }
             Request::WindowState {
                 focused,
@@ -426,8 +426,7 @@ impl IpcState {
                     focused,
                     visible,
                     layout_usable,
-                });
-                ConsoleEffect::None
+                })
             }
             Request::SuspendInput {} => {
                 self.held_keys.clear();
@@ -565,8 +564,11 @@ mod tests {
         let mut state = state();
         key(&mut state, Key::Enter);
         key(&mut state, Key::Enter);
-        assert!(state.runtime.start_game());
-        state.refresh();
+        key(&mut state, Key::Right);
+        assert_eq!(
+            state.snapshot.session.as_ref().unwrap().phase,
+            super::PhaseName::Running
+        );
         let running = state.snapshot();
         state.dispatch(Request::Advance {
             session_id: "wrong".into(),
@@ -615,8 +617,11 @@ mod tests {
         let mut state = state();
         key(&mut state, Key::Enter);
         key(&mut state, Key::Enter);
-        assert!(state.runtime.start_game());
-        state.refresh();
+        key(&mut state, Key::Right);
+        assert_eq!(
+            state.snapshot.session.as_ref().unwrap().phase,
+            super::PhaseName::Running
+        );
         let running = state.snapshot();
         state.dispatch(Request::SuspendInput {});
         assert_ne!(state.snapshot.view_id, running.view_id);
@@ -632,5 +637,52 @@ mod tests {
             layout_usable: true,
         });
         assert_eq!(state.snapshot, paused);
+    }
+
+    #[test]
+    fn c10_focus_loss_clears_held_keys_and_requires_manual_resume() {
+        let mut state = state();
+        key(&mut state, Key::Enter);
+        key(&mut state, Key::Enter);
+        let waiting = state.snapshot();
+        key(&mut state, Key::Left);
+        assert_eq!(
+            state.snapshot().session.as_ref().unwrap().phase,
+            super::PhaseName::Waiting
+        );
+        assert_eq!(state.snapshot().view_id, waiting.view_id);
+        key(&mut state, Key::Right);
+        let running = state.snapshot();
+        state.dispatch(Request::KeyDown {
+            key: Key::Up,
+            view_id: running.view_id.clone(),
+        });
+        assert!(state.is_key_held(Key::Up));
+        state.dispatch(Request::WindowState {
+            focused: false,
+            visible: true,
+            layout_usable: true,
+        });
+        assert!(!state.is_key_held(Key::Up));
+        let paused = state.snapshot();
+        assert_eq!(
+            paused.session.as_ref().unwrap().phase,
+            super::PhaseName::Paused
+        );
+        state.dispatch(Request::KeyUp {
+            key: Key::Up,
+            view_id: running.view_id,
+        });
+        state.dispatch(Request::WindowState {
+            focused: true,
+            visible: true,
+            layout_usable: true,
+        });
+        assert_eq!(state.snapshot(), paused);
+        key(&mut state, Key::Pause);
+        assert_eq!(
+            state.snapshot().session.as_ref().unwrap().phase,
+            super::PhaseName::Running
+        );
     }
 }
