@@ -15,12 +15,8 @@ export function screenLines(snapshot: Snapshot): { title: string; lines: string[
   const session = snapshot.session;
   if (session?.phase === "finished") {
     const title = session.outcome === "won" ? "Victoire" : "Défaite";
-    const storage = {
-      idle: "", pending: "Enregistrement en cours", saved: "Enregistrement effectué",
-      failed: "Enregistrement du record impossible",
-    }[session.scoreStorageStatus];
     const lines = [`Score final · ${String(session.score).padStart(6, "0")}`];
-    if (storage) lines.push(storage);
+    if (session.scoreStorageStatus === "failed") lines.push("Enregistrement du record impossible");
     return { title, lines, selected: -1 };
   }
   const title = session?.phase === "waiting" ? "Prêt à jouer" : session?.phase === "paused" ? "En pause" : "";

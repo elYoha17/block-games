@@ -43,6 +43,9 @@ test("game screens display pause and the complete final score and outcome", () =
     title: "Victoire", lines: ["Score final · 1234567", "Enregistrement du record impossible"], selected: -1,
   });
   assert.deepEqual(screenLines({ ...game, session: { ...finished, outcome: "lost", score: 3, scoreStorageStatus: "saved" } }), {
-    title: "Défaite", lines: ["Score final · 000003", "Enregistrement effectué"], selected: -1,
+    title: "Défaite", lines: ["Score final · 000003"], selected: -1,
   });
+  for (const scoreStorageStatus of ["idle", "pending"]) {
+    assert.deepEqual(screenLines({ ...game, session: { ...finished, scoreStorageStatus } }).lines, ["Score final · 1234567"]);
+  }
 });
