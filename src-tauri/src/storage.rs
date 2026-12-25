@@ -22,6 +22,32 @@ pub enum StorageError {
     LockPoisoned,
 }
 
+#[derive(Default)]
+pub struct ScoreAccess {
+    store: Option<scores::ScoreStore>,
+}
+
+impl ScoreAccess {
+    pub fn open(&mut self, directory: &Path) -> Option<&scores::ScoreStore> {
+        if self.store.is_none() {
+            match initialize(directory) {
+                Ok(store) => self.store = Some(store),
+                Err(error) => eprintln!("Failed to initialize SQLite storage: {error}"),
+            }
+        }
+        self.store.as_ref()
+    }
+
+    pub fn store(&self) -> Option<&scores::ScoreStore> {
+        self.store.as_ref()
+    }
+
+    pub fn reopen(&mut self, directory: &Path) -> Option<&scores::ScoreStore> {
+        self.store = None;
+        self.open(directory)
+    }
+}
+
 impl fmt::Display for StorageError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {

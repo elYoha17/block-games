@@ -28,14 +28,17 @@ export function renderHud(snapshot: Snapshot): void {
     : game?.bestScore);
   const recordDifficulty = snapshot.screen === "menu" && record?.kind === "known" && record.score !== 0 && game?.bestDifficulty
     ? game.difficulties.find(entry => entry.difficulty === game.bestDifficulty)?.label : null;
+  const recordStale = session?.scoreStorageStatus === "failed" && record?.kind === "known" && record.score !== 0;
   element("record").textContent = record && record.kind !== "unavailable"
-    ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}` : record ? "Records indisponibles" : "-";
+    ? `${formatRecord(record)}${recordDifficulty ? ` · ${recordDifficulty}` : ""}${recordStale ? " · non actualisé" : ""}` : record ? "Records indisponibles" : "-";
   const difficulty = session?.difficulty ?? snapshot.selectedDifficulty;
   element("difficulty-row").hidden = !difficulty;
   element("difficulty").textContent = difficulty ? difficultyLabels[difficulty] : "";
   const phases = { waiting: "EN ATTENTE", running: "EN COURS", paused: "EN PAUSE", finished: "TERMINÉ" };
   element("phase").textContent = session ? phases[session.phase] : snapshot.screen === "menu" ? "MENU" : "DIFFICULTÉ";
   const commands = element("commands");
+  const canRetryStorage = snapshot.storageStatus === "unavailable" && !snapshot.dialog && (!session || session.phase === "waiting");
+  element("storage-notice").hidden = !canRetryStorage;
   const labels = snapshot.dialog ? ["↑ ↓ ← → Choisir", "Entrée Valider", "Échap Annuler"] : session
     ? session.phase === "finished" ? ["Entrée / Espace Rejouer", "Échap Menu", ...(session.scoreStorageStatus === "failed" ? ["R Réessayer"] : [])]
       : session.phase === "paused" ? ["P Reprendre", "Échap Abandonner"]
@@ -43,6 +46,7 @@ export function renderHud(snapshot: Snapshot): void {
       : ["↑ ↓ ← → Démarrer", "Échap Menu"]
     : snapshot.screen === "menu" ? ["↑ ↓ Choisir", "Entrée Valider", "Échap Quitter"]
       : ["↑ ↓ Difficulté", "Entrée Valider", "Échap Retour"];
+  if (canRetryStorage) labels.push("R Réessayer");
   commands.replaceChildren(...labels.map((label) => {
     const span = document.createElement("span");
     span.textContent = label;

@@ -1,13 +1,112 @@
 use std::time::{Duration, Instant};
 
 use rand::{SeedableRng, rngs::StdRng};
+use rusqlite::Connection;
 
 use super::{IpcState, PhaseName, Request, ScoreStorageStatus};
 use crate::console::ConsoleEffect;
 use crate::game::{Difficulty, GameId, Outcome};
 use crate::games::snake::Snake;
 use crate::input::Key;
-use crate::storage::{scores::ScoreStore, test_store};
+use crate::storage::{ScoreAccess, scores::ScoreStore, test_store, tests::TestDirectory};
+
+#[test]
+fn unavailable_storage_can_be_reopened_from_safe_views() {
+    let directory = TestDirectory::new();
+    let data = directory.0.join("app-data");
+    std::fs::write(&data, b"blocked").unwrap();
+    let mut access = ScoreAccess::default();
+    assert!(access.open(&data).is_none());
+    let store = test_store();
+    let mut state = IpcState::default();
+    let now = Instant::now();
+    assert_eq!(
+        key(&mut state, &store, Key::Retry, now),
+        ConsoleEffect::RetryStorage
+    );
+    key(&mut state, &store, Key::Enter, now);
+    assert_eq!(
+        key(&mut state, &store, Key::Retry, now),
+        ConsoleEffect::RetryStorage
+    );
+    key(&mut state, &store, Key::Enter, now);
+    assert_eq!(
+        key(&mut state, &store, Key::Retry, now),
+        ConsoleEffect::RetryStorage
+    );
+    key(&mut state, &store, Key::Right, now);
+    assert_eq!(
+        key(&mut state, &store, Key::Retry, now),
+        ConsoleEffect::None
+    );
+    std::fs::rename(&data, directory.0.join("blocked-file")).unwrap();
+    let recovered = access.reopen(&data).unwrap();
+    recovered
+        .save_if_higher(GameId::Snake, Difficulty::Normal, 42)
+        .unwrap();
+    state.load_records(recovered);
+    assert!(!state.storage_unavailable());
+    assert_eq!(
+        state.snapshot.catalog[0].difficulties[1].best_score,
+        super::RecordValue::Known { score: 42 }
+    );
+}
+
+#[test]
+fn locked_database_retry_preserves_the_previous_best() {
+    let directory = TestDirectory::new();
+    let mut access = ScoreAccess::default();
+    let store = access.open(&directory.0).unwrap();
+    store
+        .save_if_higher(GameId::Snake, Difficulty::Hard, 500)
+        .unwrap();
+    let mut state = IpcState::default();
+    state.load_records(store);
+    let now = Instant::now();
+    select_snake(&mut state, store, now, true);
+    state
+        .runtime
+        .console_mut()
+        .set_test_snake(Snake::almost_won_for_test(Difficulty::Hard));
+    key(&mut state, store, Key::Left, now);
+    let lock = Connection::open(directory.0.join("block-games.sqlite3")).unwrap();
+    lock.execute_batch("BEGIN IMMEDIATE").unwrap();
+    let request = advance_request(&state);
+    let effect = send(
+        &mut state,
+        Some(store),
+        request,
+        now + Duration::from_millis(100),
+    );
+    assert_eq!(
+        state
+            .snapshot
+            .session
+            .as_ref()
+            .unwrap()
+            .score_storage_status,
+        ScoreStorageStatus::Failed
+    );
+    lock.execute_batch("ROLLBACK").unwrap();
+    let store = access.reopen(&directory.0).unwrap();
+    assert_eq!(
+        key(&mut state, store, Key::Retry, now + Duration::from_secs(1)),
+        effect
+    );
+    assert_eq!(
+        state
+            .snapshot
+            .session
+            .as_ref()
+            .unwrap()
+            .score_storage_status,
+        ScoreStorageStatus::Saved
+    );
+    assert_eq!(
+        store.get(GameId::Snake, Difficulty::Hard).unwrap(),
+        Some(500)
+    );
+}
 
 fn send(
     state: &mut IpcState,

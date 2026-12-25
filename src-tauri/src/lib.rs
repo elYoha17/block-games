@@ -10,6 +10,26 @@ pub mod storage;
 use std::sync::Mutex;
 use tauri::Manager;
 
+fn open_scores<'a>(
+    app: &tauri::AppHandle,
+    access: &'a mut storage::ScoreAccess,
+    reopen: bool,
+) -> Option<&'a storage::scores::ScoreStore> {
+    if reopen || access.store().is_none() {
+        match app.path().app_data_dir() {
+            Ok(directory) if reopen => return access.reopen(&directory),
+            Ok(directory) => {
+                access.open(&directory);
+            }
+            Err(error) => {
+                eprintln!("Failed to resolve application data directory: {error}");
+                return None;
+            }
+        }
+    }
+    access.store()
+}
+
 #[tauri::command]
 fn get_snapshot(
     state: tauri::State<'_, Mutex<ipc::IpcState>>,
@@ -28,10 +48,27 @@ fn dispatch(
 ) -> Result<ipc::Snapshot, ipc::ApiError> {
     let (snapshot, effect) = {
         let mut state = state.lock().map_err(|_| ipc::ApiError::internal())?;
+        let retrying_score = state.has_failed_score();
         let (_, effect) = state.dispatch(request);
-        if matches!(effect, console::ConsoleEffect::SaveScore { .. }) {
-            let scores = app.try_state::<storage::scores::ScoreStore>();
-            state.resolve_score(effect, scores.as_deref());
+        if matches!(
+            effect,
+            console::ConsoleEffect::SaveScore { .. } | console::ConsoleEffect::RetryStorage
+        ) {
+            let access = app.state::<Mutex<storage::ScoreAccess>>();
+            if let Ok(mut access) = access.lock() {
+                let reopen = effect == console::ConsoleEffect::RetryStorage || retrying_score;
+                let scores = open_scores(&app, &mut access, reopen);
+                if state.storage_unavailable()
+                    && let Some(scores) = scores
+                {
+                    state.load_records(scores);
+                }
+                if matches!(effect, console::ConsoleEffect::SaveScore { .. }) {
+                    state.resolve_score(effect, scores);
+                }
+            } else if matches!(effect, console::ConsoleEffect::SaveScore { .. }) {
+                state.resolve_score(effect, None);
+            }
         }
         (state.snapshot(), effect)
     };
@@ -46,16 +83,11 @@ pub fn run() {
     tauri::Builder::default()
         .setup(|app| {
             let mut state = ipc::IpcState::default();
-            match app.path().app_data_dir() {
-                Ok(directory) => match storage::initialize(&directory) {
-                    Ok(scores) => {
-                        state.load_records(&scores);
-                        app.manage(scores);
-                    }
-                    Err(error) => eprintln!("Failed to initialize SQLite storage: {error}"),
-                },
-                Err(error) => eprintln!("Failed to resolve application data directory: {error}"),
+            let mut access = storage::ScoreAccess::default();
+            if let Some(scores) = open_scores(app.handle(), &mut access, false) {
+                state.load_records(scores);
             }
+            app.manage(Mutex::new(access));
             app.manage(Mutex::new(state));
             Ok(())
         })

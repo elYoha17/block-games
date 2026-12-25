@@ -425,6 +425,17 @@ impl IpcState {
         self.refresh();
     }
 
+    pub(crate) fn storage_unavailable(&self) -> bool {
+        self.records.status() == StorageStatus::Unavailable
+    }
+
+    pub(crate) fn has_failed_score(&self) -> bool {
+        self.runtime
+            .console()
+            .session()
+            .is_some_and(|session| session.record_status() == Some(RecordStatus::Failed))
+    }
+
     pub fn is_key_held(&self, key: Key) -> bool {
         self.held_keys.get(&key) == Some(&self.snapshot.view_id)
     }
@@ -439,7 +450,19 @@ impl IpcState {
             Request::KeyDown { key, view_id }
                 if view_id == self.snapshot.view_id && !self.held_keys.contains_key(&key) =>
             {
-                let effect = self.runtime.handle_key_at(key, now, game_tick);
+                let retry_storage = key == Key::Retry
+                    && self.storage_unavailable()
+                    && self.snapshot.dialog.is_none()
+                    && self
+                        .snapshot
+                        .session
+                        .as_ref()
+                        .is_none_or(|session| session.phase == PhaseName::Waiting);
+                let effect = if retry_storage {
+                    ConsoleEffect::RetryStorage
+                } else {
+                    self.runtime.handle_key_at(key, now, game_tick)
+                };
                 self.held_keys.insert(key, view_id);
                 effect
             }

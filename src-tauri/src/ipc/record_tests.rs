@@ -10,7 +10,7 @@ use crate::input::Key;
 use crate::runtime::Runtime;
 use crate::storage::scores::ScoreStore;
 use crate::storage::tests::TestDirectory;
-use crate::storage::{initialize, test_store};
+use crate::storage::{ScoreAccess, initialize, test_store};
 
 fn press(state: &mut IpcState, store: &ScoreStore, key: Key, now: Instant) {
     let view_id = state.snapshot.view_id.clone();
@@ -212,7 +212,8 @@ fn restart_loads_persisted_records_without_resuming_a_session() {
 #[test]
 fn read_failure_is_unavailable_and_does_not_block_navigation() {
     let directory = TestDirectory::new();
-    let store = initialize(&directory.0).unwrap();
+    let mut access = ScoreAccess::default();
+    let store = access.open(&directory.0).unwrap();
     let connection = Connection::open(directory.0.join("block-games.sqlite3")).unwrap();
     connection
         .execute_batch(
@@ -222,7 +223,7 @@ fn read_failure_is_unavailable_and_does_not_block_navigation() {
         .unwrap();
     drop(connection);
     let mut state = IpcState::default();
-    state.load_records(&store);
+    state.load_records(store);
     assert_eq!(state.snapshot.storage_status, StorageStatus::Unavailable);
     assert_eq!(
         state.snapshot.catalog[0].best_score,
@@ -236,10 +237,33 @@ fn read_failure_is_unavailable_and_does_not_block_navigation() {
             .all(|level| level.best_score == RecordValue::Unavailable)
     );
     let now = Instant::now();
-    press(&mut state, &store, Key::Enter, now);
-    press(&mut state, &store, Key::Enter, now);
+    press(&mut state, store, Key::Enter, now);
+    press(&mut state, store, Key::Enter, now);
     assert_eq!(
         state.snapshot.session.as_ref().unwrap().best_score,
         RecordValue::Unavailable
+    );
+    let connection = Connection::open(directory.0.join("block-games.sqlite3")).unwrap();
+    connection
+        .execute(
+            "UPDATE high_scores SET score = 17 WHERE game_id = 'snake' AND difficulty = 'normal'",
+            [],
+        )
+        .unwrap();
+    drop(connection);
+    let view_id = state.snapshot.view_id.clone();
+    let (_, effect) = state.dispatch_at(
+        Request::KeyDown {
+            key: Key::Retry,
+            view_id,
+        },
+        now,
+    );
+    assert_eq!(effect, ConsoleEffect::RetryStorage);
+    state.load_records(access.reopen(&directory.0).unwrap());
+    assert_eq!(state.snapshot.storage_status, StorageStatus::Available);
+    assert_eq!(
+        state.snapshot.session.as_ref().unwrap().best_score,
+        known(17)
     );
 }

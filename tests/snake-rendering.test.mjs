@@ -159,3 +159,32 @@ test("abandon confirmation updates the selected option in the right panel", () =
     delete globalThis.document;
   }
 });
+
+test("storage recovery is offered only outside active play", () => {
+  const elements = new Map();
+  globalThis.document = {
+    getElementById(id) {
+      if (!elements.has(id)) elements.set(id, {
+        hidden: false, textContent: "", children: [],
+        replaceChildren(...children) { this.children = children; },
+      });
+      return elements.get(id);
+    },
+    createElement() { return { textContent: "" }; },
+  };
+  try {
+    const base = { screen: "menu", selectedGame: null, selectedDifficulty: null, catalog: [], session: null, storageStatus: "unavailable" };
+    for (const state of [base, { ...base, screen: "difficulty_select" }, { ...base, screen: "game", session: { phase: "waiting", score: 0 } }]) {
+      renderHud(state);
+      assert.equal(elements.get("storage-notice").hidden, false);
+      assert.ok(elements.get("commands").children.some(item => item.textContent === "R Réessayer"));
+    }
+    renderHud({ ...base, screen: "game", session: { phase: "running", score: 0 } });
+    assert.equal(elements.get("storage-notice").hidden, true);
+    assert.ok(!elements.get("commands").children.some(item => item.textContent === "R Réessayer"));
+    renderHud({ ...base, storageStatus: "available" });
+    assert.equal(elements.get("storage-notice").hidden, true);
+  } finally {
+    delete globalThis.document;
+  }
+});

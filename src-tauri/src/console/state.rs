@@ -31,6 +31,7 @@ impl WindowState {
 pub enum ConsoleEffect {
     None,
     CloseApplication,
+    RetryStorage,
     SaveScore {
         session_id: u64,
         game: GameId,
